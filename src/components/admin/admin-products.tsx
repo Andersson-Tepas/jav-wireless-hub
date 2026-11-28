@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { FileArchive, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -41,6 +41,32 @@ const fromDraft = (d: Draft) => ({
   is_featured: d.is_featured, is_bestseller: d.is_bestseller, is_new: d.is_new, is_offer: d.is_offer, active: d.active,
 });
 
+export type AdminCategoryOption = { id: string; label: string; count: number };
+
+export function buildAdminCategoryOptions(cats: { id: string; name: string }[], products: Product[]): AdminCategoryOption[] {
+  const productCounts = new Map<string, number>();
+  for (const p of products) productCounts.set(p.category_id, (productCounts.get(p.category_id) ?? 0) + 1);
+  const labelCounts = new Map<string, number>();
+  for (const c of cats) {
+    const key = (c.name.trim() || c.id).toLowerCase();
+    labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
+  }
+  return cats.map((c) => {
+    const base = c.name.trim() || c.id;
+    const label = (labelCounts.get(base.toLowerCase()) ?? 0) > 1 ? `${base} (${c.id})` : base;
+    return { id: c.id, label, count: productCounts.get(c.id) ?? 0 };
+  });
+}
+
+export function filterAdminProducts(products: Product[], categoryId: string, search: string): Product[] {
+  const q = search.trim().toLowerCase();
+  return products.filter((p) => {
+    if (categoryId !== "all" && p.category_id !== categoryId) return false;
+    if (!q) return true;
+    return `${localizeProduct(p).name} ${p.brand} ${p.model}`.toLowerCase().includes(q);
+  });
+}
+
 export function Products() {
   const { data = [] } = useAdminProducts();
   const { data: cats = [] } = useAdminCategories();
@@ -48,8 +74,13 @@ export function Products() {
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [importingZip, setImportingZip] = useState(false);
   const [filter, setFilter] = useState("");
+  const [categoryId, setCategoryId] = useState("all");
   const refresh = () => invalidate("admin-products", "products", "admin-inventory");
-  const list = data.filter((p) => !filter || `${localizeProduct(p).name} ${p.brand} ${p.model}`.toLowerCase().includes(filter.toLowerCase()));
+  const categoryOptions = useMemo(() => buildAdminCategoryOptions(cats, data), [cats, data]);
+  const categoryLabels = useMemo(() => new Map(categoryOptions.map((c) => [c.id, c.label])), [categoryOptions]);
+  const activeCategory = categoryId === "all" ? undefined : categoryOptions.find((c) => c.id === categoryId);
+  const list = useMemo(() => filterAdminProducts(data, categoryId, filter), [data, categoryId, filter]);
+  const hasActiveFilter = categoryId !== "all" || filter.trim() !== "";
 
   async function remove(p: Product) {
     if (!confirm(`Delete "${p.name}"? If it has orders, it will be deactivated instead of deleted.`)) return;
@@ -65,19 +96,65 @@ export function Products() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2"><input className="field max-w-sm" placeholder="Search products..." value={filter} onChange={(e) => setFilter(e.target.value)} /><Button onClick={() => setEditing("new")}><Plus /> New product</Button><Button variant="outline" onClick={() => setImportingZip(true)}><FileArchive /> Import products (ZIP)</Button></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="field max-w-sm" placeholder="Search products..." aria-label="Search products" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Button onClick={() => setEditing("new")}><Plus /> New product</Button>
+        <Button variant="outline" onClick={() => setImportingZip(true)}><FileArchive /> Import products (ZIP)</Button>
+      </div>
+      <div className="space-y-2">
+        <div role="group" aria-label="Filter products by category" className="flex flex-wrap items-center gap-2">
+          <button type="button" className="chip" data-active={categoryId === "all"} aria-pressed={categoryId === "all"} onClick={() => setCategoryId("all")}>
+            All categories <span className="text-xs opacity-75">({data.length})</span>
+          </button>
+          {categoryOptions.map((c) => (
+            <button key={c.id} type="button" className="chip" data-active={categoryId === c.id} aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)}>
+              {c.label} <span className="text-xs opacity-75">({c.count})</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <p aria-live="polite">
+            Showing <span className="font-semibold text-foreground">{list.length}</span> of {data.length} products
+            {activeCategory ? <> in <span className="font-semibold text-foreground">{activeCategory.label}</span></> : null}
+            {filter.trim() ? <> matching &ldquo;{filter.trim()}&rdquo;</> : null}
+          </p>
+          {hasActiveFilter && (
+            <button type="button" className="font-semibold text-primary underline-offset-4 hover:underline" onClick={() => { setCategoryId("all"); setFilter(""); }}>
+              Reset filters
+            </button>
+          )}
+        </div>
+      </div>
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full min-w-[820px] text-sm">
           <thead className="bg-surface text-left text-xs uppercase text-muted-foreground"><tr><th className="p-3">Product</th><th>Category</th><th>Price</th><th>Stock</th><th className="text-center">Featured</th><th className="text-center">Sale</th><th className="text-center">Active</th><th /></tr></thead>
-          <tbody className="divide-y divide-border">{list.map((p) => (
+          <tbody className="divide-y divide-border">
+            {list.map((p) => (
             <tr key={p.id} className={p.active ? "" : "opacity-60"}>
               <td className="flex items-center gap-3 p-3"><img src={productImage(p.image)} alt="" className="size-10 rounded object-cover" /><div><p className="font-semibold">{localizeProduct(p).name}</p><p className="text-xs text-muted-foreground">{p.brand} {p.model}</p></div></td>
-              <td>{cats.find((c) => c.id === p.category_id)?.name ?? p.category_id}</td>
+              <td>{categoryLabels.get(p.category_id) ?? p.category_id}</td>
               <td className="font-semibold">{money(Number(p.price))}{p.old_price ? <span className="ml-1 text-xs text-muted-foreground line-through">{money(Number(p.old_price))}</span> : null}</td>
               <td>{p.stock}</td>
               {(["is_featured", "is_offer", "active"] as const).map((k) => <td key={k} className="text-center"><input type="checkbox" aria-label={k} className="size-4 accent-primary" checked={p[k]} onChange={(e) => toggle(p, k, e.target.checked)} /></td>)}
               <td className="whitespace-nowrap pr-3 text-right"><Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing(p)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label="Delete" onClick={() => remove(p)}><Trash2 /></Button></td>
-            </tr>))}</tbody>
+            </tr>))}
+            {list.length === 0 && (
+              <tr>
+                <td colSpan={8} className="p-8 text-center">
+                  <p className="font-semibold text-foreground">No products match the current filter.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {activeCategory ? `No products found in ${activeCategory.label}${filter.trim() ? ` for "${filter.trim()}"` : ""}.` : "Try a different search term or reset filters."}
+                  </p>
+                  {hasActiveFilter && (
+                    <div className="mt-3 flex flex-wrap justify-center gap-2">
+                      {categoryId !== "all" && <Button size="sm" variant="outline" onClick={() => setCategoryId("all")}>All categories</Button>}
+                      {filter.trim() !== "" && <Button size="sm" variant="outline" onClick={() => setFilter("")}>Clear search</Button>}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            )}
+          </tbody>
         </table>
       </div>
       {editing && <ProductEditor product={editing === "new" ? undefined : editing} cats={cats} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
