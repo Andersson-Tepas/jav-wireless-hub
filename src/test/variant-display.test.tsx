@@ -61,4 +61,71 @@ describe("customer-facing variant labels and zero-stock inquiries", () => {
     fireEvent.click(add);
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it("keeps storage labels compact with legend, preserves numeric order, and toggles details view with keyboard focus", () => {
+    const p: Product = {
+      ...product(5),
+      name: "Ultra Long Flagship Smartphone Name 5G Unlocked Edition",
+      color_variants_enabled: true,
+      storage_variants_enabled: true,
+      description: "Full detailed description with display specs and battery life details.",
+      features: ["OLED Display", "5G Ready"],
+      specs: [{ label: "Chip", value: "A18" }, { label: "Screen", value: "6.1 in" }],
+      financing: "Ask in store about payment plans.",
+    };
+    const variants: Variant[] = [
+      { ...variant(p.id, "1 TB", 0), color_name: "Black", color_hex: "#171717" },
+      { ...variant(p.id, "128 GB", 3), color_name: "Black", color_hex: "#171717" },
+      { ...variant(p.id, "256 GB", 2), color_name: "Blue", color_hex: "#1D4ED8" },
+      { ...variant(p.id, "64 GB", 0), color_name: "Blue", color_hex: "#1D4ED8" },
+    ];
+    renderDialog(p, variants);
+
+    const storageButtons = screen.getAllByRole("button").filter(b => /^(64 GB|128 GB|256 GB|1 TB)$/.test(b.textContent ?? ""));
+    expect(storageButtons.map(b => b.textContent)).toEqual(["64 GB", "128 GB", "256 GB", "1 TB"]);
+    expect(screen.getByText("Dashed options require confirming availability with the store.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Color Black" }));
+    fireEvent.click(screen.getByRole("button", { name: "128 GB" }));
+    expect(screen.getByText("3 units in stock")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to cart" })).toBeEnabled();
+
+    const detailsBtn = screen.getByRole("button", { name: "Product details & specifications" });
+    fireEvent.click(detailsBtn);
+
+    const backBtn = screen.getByRole("button", { name: "Back" });
+    expect(document.activeElement).toBe(backBtn);
+    expect(screen.getByText("OLED Display")).toBeInTheDocument();
+    expect(screen.getByText("A18")).toBeInTheDocument();
+    expect(screen.getByText("Ask in store about payment plans.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to cart" })).toBeEnabled();
+
+    fireEvent.click(backBtn);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Product details & specifications" }));
+    expect(screen.getByText("3 units in stock")).toBeInTheDocument();
+  });
+
+  it("supports non-variant products with fixed color/capacity and details view", () => {
+    const p: Product = {
+      ...product(4),
+      name: "Standard Charger",
+      color_variants_enabled: false,
+      storage_variants_enabled: false,
+      colors: ["Black"],
+      capacity: "65W USB-C",
+      description: "Compact fast charger.",
+      features: ["Fast Charge"],
+      specs: [{ label: "Output", value: "65W" }],
+    };
+    const onClose = renderDialog(p, []);
+
+    expect(screen.getByText("Black")).toBeInTheDocument();
+    expect(screen.getByText("65W USB-C")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Product details & specifications" }));
+    expect(screen.getByText("Fast Charge")).toBeInTheDocument();
+    expect(screen.getByText("65W")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

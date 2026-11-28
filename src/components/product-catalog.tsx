@@ -2,9 +2,9 @@ import * as Dialog from "@radix-ui/react-dialog";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { Check, Search, ShoppingCart, X } from "lucide-react";
+import { ArrowLeft, Check, Info, Search, ShoppingCart, X } from "lucide-react";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -172,6 +172,20 @@ export function ProductDialog({
   const { data: variants = [], isPending, isError } = useQuery({ ...variantsQuery(product?.id ?? ""), enabled });
   const [color, setColor] = useState<string | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
+  const [view, setView] = useState<"purchase" | "details">("purchase");
+  const detailsTriggerRef = useRef<HTMLButtonElement>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const viewInitialized = useRef(false);
+
+  useEffect(() => {
+    if (!viewInitialized.current) {
+      viewInitialized.current = true;
+      return;
+    }
+    if (view === "details") backButtonRef.current?.focus();
+    else detailsTriggerRef.current?.focus();
+  }, [view]);
+
   const matches = compatibleVariants(variants, color, storage);
   const selected = enabled && (!product?.color_variants_enabled || !!color) && (!product?.storage_variants_enabled || !!storage) && matches.length === 1 ? matches[0] : null;
   const canAdd = !!product && (enabled ? !!selected && selected.stock > 0 && !isError : product.stock > 0);
@@ -196,6 +210,16 @@ export function ProductDialog({
       ? selected.price_override === null && Number(product.old_price) > Number(product.price)
       : summary?.showOldPrice)
   );
+  const specs = product ? specsOf(product) : [];
+  const fixedColor =
+    product &&
+    !enabled &&
+    !/herramient|tool|perfume|fragran/i.test(product.category_id) &&
+    product.colors.length === 1 &&
+    /^(black|white|blue|red|pink|green|gray|grey|silver|gold|orange|purple|tan|yellow gold|rose gold|graphite)$/i.test(product.colors[0] ?? "")
+      ? product.colors[0]
+      : null;
+  const fixedCapacity = product && !enabled ? displayVariantOption(product.capacity) : "";
 
 
   return (
@@ -213,178 +237,234 @@ export function ProductDialog({
         {product && (
           <Dialog.Content
             aria-describedby={undefined}
-            className="fixed left-1/2 top-1/2 z-50 grid max-h-[92vh] w-[calc(100%-1.5rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-background shadow-lift md:grid-cols-2"
+            className="fixed left-1/2 top-1/2 z-50 flex max-h-[92dvh] w-[calc(100%-1rem)] max-w-4xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-background shadow-lift md:grid md:min-h-[440px] md:max-h-[min(88vh,600px)] md:w-[calc(100%-2rem)] md:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]"
           >
 
-            <div className="flex min-w-0 items-center justify-center bg-surface p-4 sm:p-6">
+            <Dialog.Close
+              className="absolute right-3 top-3 z-20 grid size-9 place-items-center rounded-full border border-border bg-background/95 text-foreground shadow-soft hover:text-accent"
+              aria-label="Close"
+            >
+              <X className="size-4" />
+            </Dialog.Close>
+
+            <div className={`min-w-0 items-center justify-center bg-surface p-3 sm:p-4 md:flex md:h-auto md:max-h-[min(88vh,600px)] md:min-h-0 md:p-6 ${view === "details" ? "hidden md:flex" : "flex h-40 max-h-[28dvh] shrink-0 sm:h-48"}`}>
               <img
                 src={productImage(selected?.image || product.image)}
                 alt={product.name}
                 width={1024}
                 height={1024}
-                className="max-h-[45vh] w-full object-contain object-center sm:max-h-[65vh]"
+                className="h-full max-h-[380px] w-full object-contain object-center"
               />
             </div>
 
-            <div className="p-6 md:p-8">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:max-h-[min(88vh,600px)]">
+              {view === "purchase" ? (
+                <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4 md:px-6 md:py-5">
+                  <p className="pr-10 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {product.brand}{product.model ? ` · ${product.model}` : ""}
+                  </p>
 
-              <Dialog.Close
-                className="absolute right-4 top-4 grid size-9 place-items-center rounded-full bg-background/90 text-foreground shadow-soft hover:text-accent"
-                aria-label="Close"
-              >
-                <X className="size-5" />
-              </Dialog.Close>
+                  <Dialog.Title className="mt-1 pr-9 font-display text-xl font-bold leading-snug text-foreground sm:text-2xl">
+                    {product.name}
+                  </Dialog.Title>
 
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {product.brand} · {product.model}
-              </p>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
+                    <span className="text-2xl font-extrabold text-primary sm:text-[26px]">
+                      {displayPriceText}
+                    </span>
 
-              <Dialog.Title className="mt-2 font-display text-3xl font-bold text-foreground">
-                {product.name}
-              </Dialog.Title>
+                    {showDialogOldPrice && product.old_price && (
+                      <span className="text-sm text-muted-foreground line-through">
+                        {money(Number(product.old_price))}
+                      </span>
+                    )}
+                  </div>
 
-              <div className="mt-3 flex items-baseline gap-3">
+                  <div className="mt-1">
+                    {enabled ? (
+                      <p className="text-xs font-semibold sm:text-sm" aria-live="polite">
+                        {isError
+                          ? "Could not load options. Please try again."
+                          : isPending
+                            ? "Loading options..."
+                            : selected
+                              ? unconfirmedSelection && selected.stock > 0
+                                ? "Confirm the exact option and availability with the store"
+                                : stockLabel(selected.stock)
+                              : product.stock <= 0
+                                ? "Out of stock"
+                                : "Select a color / storage combination"}
+                      </p>
+                    ) : (
+                      <Availability stock={product.stock} />
+                    )}
 
-                <span className="text-3xl font-extrabold text-primary">
-                  {displayPriceText}
-                </span>
+                    {enabled && (
+                      <VariantOptions
+                        variants={variants}
+                        colorEnabled={product.color_variants_enabled}
+                        storageEnabled={product.storage_variants_enabled}
+                        color={color}
+                        storage={storage}
+                        onColor={setColor}
+                        onStorage={setStorage}
+                      />
+                    )}
 
-                {showDialogOldPrice && product.old_price && (
-                  <span className="text-muted-foreground line-through">
-                    {money(Number(product.old_price))}
-                  </span>
-                )}
+                    {!enabled && (fixedColor || fixedCapacity) && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+                        {fixedColor && (
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <ColorSwatch name={fixedColor} className="size-4" />
+                            {fixedColor}
+                          </span>
+                        )}
+                        {fixedCapacity && (
+                          <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                            {fixedCapacity}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
-              </div>
+                  {product.description && (
+                    <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                      {product.description}
+                    </p>
+                  )}
 
-              <div className="mt-1">
-                {enabled ? <p className="text-sm font-semibold" aria-live="polite">{isError ? "Could not load options. Please try again." : isPending ? "Loading options..." : selected ? unconfirmedSelection && selected.stock > 0 ? "Confirm the exact option and availability with the store" : stockLabel(selected.stock) : product.stock <= 0 ? "Out of stock" : "Select a color / storage combination"}</p> : <Availability stock={product.stock} />}
-                {enabled && <VariantOptions variants={variants} colorEnabled={product.color_variants_enabled} storageEnabled={product.storage_variants_enabled} color={color} storage={storage} onColor={setColor} onStorage={setStorage} />}
-                {!enabled && !/herramient|tool|perfume|fragran/i.test(product.category_id) && product.colors.length === 1 && /^(black|white|blue|red|pink|green|gray|grey|silver|gold|orange|purple|tan|yellow gold|rose gold|graphite)$/i.test(product.colors[0] ?? "") && <p className="mt-3 flex items-center gap-2 text-sm"><ColorSwatch name={product.colors[0] ?? ""} />{product.colors[0]}</p>}
-              </div>
-
-              <p className="mt-4 leading-7 text-muted-foreground">
-                {product.description}
-              </p>
-
-              <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-
-                <div className="rounded-lg bg-surface p-3">
-                  <dt className="text-muted-foreground">
-                    Colors
-                  </dt>
-                  <dd className="font-semibold">
-                    {enabled && product.color_variants_enabled ? displayVariantOption(color) || "Select above" : product.colors.map(displayVariantOption).join(", ") || "—"}
-                  </dd>
+                  <div className="mt-3">
+                    <Button
+                      ref={detailsTriggerRef}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setView("details")}
+                      className="h-8 gap-1.5 text-xs font-semibold"
+                    >
+                      <Info className="size-3.5" />
+                      {specs.length > 0 ? "Product details & specifications" : "Product details"}
+                    </Button>
+                  </div>
                 </div>
-
-                <div className="rounded-lg bg-surface p-3">
-                  <dt className="text-muted-foreground">
-                    Capacity / Size
-                  </dt>
-                  <dd className="font-semibold">
-                    {enabled && product.storage_variants_enabled ? displayVariantOption(storage) || "Select above" : displayVariantOption(product.capacity) || "—"}
-                  </dd>
-                </div>
-
-                <div className="rounded-lg bg-surface p-3">
-                  <dt className="text-muted-foreground">
-                    Stock
-                  </dt>
-                  <dd className="font-semibold">
-                    {selected ? selected.stock : product.stock} units
-                  </dd>
-                </div>
-
-                <div className="rounded-lg bg-surface p-3">
-                  <dt className="text-muted-foreground">
-                    Model
-                  </dt>
-                  <dd className="font-semibold">
-                    {product.model || "—"}
-                  </dd>
-                </div>
-
-              </dl>
-
-              {product.features.length > 0 && (
+              ) : (
                 <>
-                  <h4 className="mt-6 font-bold">
-                    Features
-                  </h4>
+                  <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3 pr-14 sm:px-5 md:px-6">
+                    <Button
+                      ref={backButtonRef}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setView("purchase")}
+                      className="h-8 shrink-0 gap-1 px-2 text-xs font-semibold"
+                    >
+                      <ArrowLeft className="size-4" />
+                      Back
+                    </Button>
+                    <Dialog.Title className="min-w-0 truncate font-display text-base font-bold text-foreground">
+                      {product.name}
+                    </Dialog.Title>
+                  </div>
 
-                  <ul className="mt-2 space-y-1.5">
-                    {product.features.map((f) => (
-                      <li
-                        key={f}
-                        className="flex items-center gap-2 text-sm text-muted-foreground"
-                      >
-                        <Check className="size-4 text-success" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
+                  <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4 md:px-6">
+                    {product.description && (
+                      <p className="text-sm leading-6 text-muted-foreground">
+                        {product.description}
+                      </p>
+                    )}
 
-              {specsOf(product).length > 0 && (
-                <>
-                  <h4 className="mt-6 font-bold">
-                    Specifications
-                  </h4>
-
-                  <dl className="mt-2 divide-y divide-border text-sm">
-                    {specsOf(product).map((s) => (
-                      <div
-                        key={s.label}
-                        className="flex justify-between py-2"
-                      >
-                        <dt className="text-muted-foreground">
-                          {s.label}
-                        </dt>
-
-                        <dd className="font-semibold">
-                          {s.value}
+                    <dl className="mt-4 grid grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                      <div className="rounded-lg bg-surface p-2.5">
+                        <dt className="text-muted-foreground">Colors</dt>
+                        <dd className="mt-0.5 font-semibold">
+                          {enabled && product.color_variants_enabled ? displayVariantOption(color) || "Select in options" : product.colors.map(displayVariantOption).join(", ") || "—"}
                         </dd>
                       </div>
-                    ))}
-                  </dl>
+
+                      <div className="rounded-lg bg-surface p-2.5">
+                        <dt className="text-muted-foreground">Capacity / Size</dt>
+                        <dd className="mt-0.5 font-semibold">
+                          {enabled && product.storage_variants_enabled ? displayVariantOption(storage) || "Select in options" : displayVariantOption(product.capacity) || "—"}
+                        </dd>
+                      </div>
+
+                      <div className="rounded-lg bg-surface p-2.5">
+                        <dt className="text-muted-foreground">Stock</dt>
+                        <dd className="mt-0.5 font-semibold">
+                          {selected ? selected.stock : product.stock} units
+                        </dd>
+                      </div>
+
+                      <div className="rounded-lg bg-surface p-2.5">
+                        <dt className="text-muted-foreground">Model</dt>
+                        <dd className="mt-0.5 font-semibold">
+                          {product.model || "—"}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {product.features.length > 0 && (
+                      <>
+                        <h4 className="mt-5 text-sm font-bold">Features</h4>
+                        <ul className="mt-2 space-y-1.5">
+                          {product.features.map((f) => (
+                            <li key={f} className="flex items-start gap-2 text-sm text-muted-foreground">
+                              <Check className="mt-0.5 size-4 shrink-0 text-success" />
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+
+                    {specs.length > 0 && (
+                      <>
+                        <h4 className="mt-5 text-sm font-bold">Specifications</h4>
+                        <dl className="mt-2 divide-y divide-border text-sm">
+                          {specs.map((s) => (
+                            <div key={s.label} className="flex justify-between gap-4 py-2">
+                              <dt className="text-muted-foreground">{s.label}</dt>
+                              <dd className="text-right font-semibold">{s.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </>
+                    )}
+
+                    {product.financing && (
+                      <p className="mt-4 rounded-lg border border-border bg-surface p-3 text-sm">
+                        <strong className="text-primary">Financing:</strong> {product.financing}
+                      </p>
+                    )}
+                  </div>
                 </>
               )}
 
-              {product.financing && (
-                <p className="mt-5 rounded-lg border border-border bg-surface p-3 text-sm">
-                  <strong className="text-primary">
-                    Financing:
-                  </strong>{" "}
-                  {product.financing}
-                </p>
-              )}
+              <div className="shrink-0 border-t border-border bg-background px-4 py-3 sm:px-5 md:px-6 md:py-4">
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    disabled={!canAdd}
+                    className="h-10 px-3 text-xs sm:h-11 sm:px-4 sm:text-sm"
+                    onClick={() => {
+                      addToCart(product, selected);
+                      onClose();
+                    }}
+                  >
+                    <ShoppingCart className="size-4 shrink-0" />
+                    Add to cart
+                  </Button>
 
-              <div className="mt-6 grid gap-2 sm:grid-cols-2">
-
-                <Button
-                  disabled={!canAdd}
-                  onClick={() => {
-                    addToCart(product, selected);
-                    onClose();
-                  }}
-                >
-                  <ShoppingCart />
-                  Add to cart
-                </Button>
-
-                <a
-                  className="inline-flex h-11 items-center justify-center rounded-md border border-input px-5 text-sm font-semibold hover:border-primary hover:text-primary"
-                  href={`${socialLinks.whatsapp.replace(/\?.*$/, "")}?text=${encodeURIComponent(inquiryMessage)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {needsAvailabilityInquiry ? "Ask about availability" : "Ask about this item"}
-                </a>
-
+                  <a
+                    className="inline-flex h-10 items-center justify-center rounded-md border border-input px-3 text-center text-xs font-semibold hover:border-primary hover:text-primary sm:h-11 sm:px-4 sm:text-sm"
+                    href={`${socialLinks.whatsapp.replace(/\?.*$/, "")}?text=${encodeURIComponent(inquiryMessage)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {needsAvailabilityInquiry ? "Ask about availability" : "Ask about this item"}
+                  </a>
+                </div>
               </div>
-
             </div>
 
           </Dialog.Content>
