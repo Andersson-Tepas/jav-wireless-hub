@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { buttonVariants } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/cuenta")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "My Account — JAV Wireless" }, { name: "description", content: "Your JAV Wireless customer account information." }, { property: "og:title", content: "My Account — JAV Wireless" }, { property: "og:description", content: "Your customer account." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
   component: AccountPage,
 });

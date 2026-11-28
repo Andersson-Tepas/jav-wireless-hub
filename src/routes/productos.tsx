@@ -5,6 +5,7 @@ import { PageIntro } from "@/components/site-shell";
 import { ProductBrowser } from "@/components/product-catalog";
 
 export const Route = createFileRoute("/productos")({
+  staticData: { sitemap: true },
   validateSearch: zodValidator(z.object({ categoria: fallback(z.string(), "").default("") })),
   head: () => ({ meta: [{ title: "Products — JAV Wireless" }, { name: "description", content: "Phones, accessories, fragrances, jewelry, suits, tools, and gifts at JAV Wireless." }, { property: "og:title", content: "Product Catalog — JAV Wireless" }, { property: "og:description", content: "Search, filter, and shop online for in-store pickup or delivery." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: ProductsPage,

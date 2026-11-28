@@ -173,6 +173,7 @@ const billFields: FormField[] = [
   }),
 ];
 export const Route = createFileRoute("/servicios/$slug")({
+  staticData: { sitemap: true },
   loader: async ({ params, context }) => {
     const services = await context.queryClient.ensureQueryData(servicesQuery);
     const service = services.find((s) => s.slug === params.slug);

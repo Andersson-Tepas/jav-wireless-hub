@@ -20,6 +20,7 @@ import {
 } from "@/lib/site-data";
 
 export const Route = createFileRoute("/seguimiento")({
+  staticData: { sitemap: true },
   validateSearch: zodValidator(
     z.object({
       orden: fallback(z.string(), "").default(""),

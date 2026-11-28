@@ -22,6 +22,7 @@ import { Route as ProductosRouteImport } from './routes/productos'
 import { Route as ReparacionesRouteImport } from './routes/reparaciones'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SeguimientoRouteImport } from './routes/seguimiento'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AuthenticatedCuentaRouteImport } from './routes/_authenticated/cuenta'
 import { Route as AuthenticatedMisPedidosRouteImport } from './routes/_authenticated/mis-pedidos'
 import { Route as AuthenticatedPanelRouteImport } from './routes/_authenticated/panel'
@@ -114,6 +115,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SeguimientoRoute = SeguimientoRouteImport.update({
   id: '/seguimiento',
   path: '/seguimiento',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedCuentaRoute = AuthenticatedCuentaRouteImport.update({
@@ -282,6 +288,7 @@ export interface FileRoutesByFullPath {
   '/reparaciones': typeof ReparacionesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/seguimiento': typeof SeguimientoRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/cuenta': typeof AuthenticatedCuentaRoute
   '/mis-pedidos': typeof AuthenticatedMisPedidosRoute
   '/panel': typeof AuthenticatedPanelRouteWithChildren
@@ -325,6 +332,7 @@ export interface FileRoutesByTo {
   '/reparaciones': typeof ReparacionesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/seguimiento': typeof SeguimientoRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/cuenta': typeof AuthenticatedCuentaRoute
   '/mis-pedidos': typeof AuthenticatedMisPedidosRoute
   '/servicios/$slug': typeof ServiciosSlugRoute
@@ -369,6 +377,7 @@ export interface FileRoutesById {
   '/reparaciones': typeof ReparacionesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/seguimiento': typeof SeguimientoRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/_authenticated/cuenta': typeof AuthenticatedCuentaRoute
   '/_authenticated/mis-pedidos': typeof AuthenticatedMisPedidosRoute
   '/_authenticated/panel': typeof AuthenticatedPanelRouteWithChildren
@@ -414,6 +423,7 @@ export interface FileRouteTypes {
     | '/reparaciones'
     | '/reset-password'
     | '/seguimiento'
+    | '/sitemap.xml'
     | '/cuenta'
     | '/mis-pedidos'
     | '/panel'
@@ -457,6 +467,7 @@ export interface FileRouteTypes {
     | '/reparaciones'
     | '/reset-password'
     | '/seguimiento'
+    | '/sitemap.xml'
     | '/cuenta'
     | '/mis-pedidos'
     | '/servicios/$slug'
@@ -500,6 +511,7 @@ export interface FileRouteTypes {
     | '/reparaciones'
     | '/reset-password'
     | '/seguimiento'
+    | '/sitemap.xml'
     | '/_authenticated/cuenta'
     | '/_authenticated/mis-pedidos'
     | '/_authenticated/panel'
@@ -545,6 +557,7 @@ export interface RootRouteChildren {
   ReparacionesRoute: typeof ReparacionesRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SeguimientoRoute: typeof SeguimientoRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ServiciosSlugRoute: typeof ServiciosSlugRoute
   ServiciosIndexRoute: typeof ServiciosIndexRoute
   ApiAdminCategoriesRoute: typeof ApiAdminCategoriesRouteWithChildren
@@ -654,6 +667,13 @@ declare module '@tanstack/react-router' {
       path: '/seguimiento'
       fullPath: '/seguimiento'
       preLoaderRoute: typeof SeguimientoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/cuenta': {
@@ -985,6 +1005,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReparacionesRoute: ReparacionesRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SeguimientoRoute: SeguimientoRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   ServiciosSlugRoute: ServiciosSlugRoute,
   ServiciosIndexRoute: ServiciosIndexRoute,
   ApiAdminCategoriesRoute: ApiAdminCategoriesRouteWithChildren,

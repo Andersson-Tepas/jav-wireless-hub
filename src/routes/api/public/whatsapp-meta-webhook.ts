@@ -19,6 +19,7 @@ function safeEqual(a: string, b: string) {
 }
 
 export const Route = createFileRoute("/api/public/whatsapp-meta-webhook")({
+  staticData: { sitemap: false },
   server: {
     handlers: {
       GET: async ({ request }) => {

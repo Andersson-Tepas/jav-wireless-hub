@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { HomePage } from "@/components/commercial-pages";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   head: () => ({ meta: [
     { title: "JAV Wireless — Phones, accessories, fragrances, and jewelry" },
     { name: "description", content: "Shop phones, accessories, fragrances, jewelry, and more for in-store pickup or delivery." },

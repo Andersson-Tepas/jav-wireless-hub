@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PasswordField } from "@/components/password-field";
 
 export const Route = createFileRoute("/auth")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Sign in — JAV Wireless" },

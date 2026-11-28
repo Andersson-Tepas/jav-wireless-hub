@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/_authenticated/panel")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "Admin Admin Panel — JAV Wireless" }, { name: "description", content: "Manage orders, products, and services." }, { property: "og:title", content: "Admin Panel — JAV Wireless" }, { property: "og:description", content: "Administrative dashboard." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
   component: PanelLayout,
 });

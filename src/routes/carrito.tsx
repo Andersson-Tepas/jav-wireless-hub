@@ -10,6 +10,7 @@ import { money, useCart } from "@/lib/cart";
 import { productImage } from "@/lib/site-data";
 
 export const Route = createFileRoute("/carrito")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "Shopping Cart — JAV Wireless" }, { name: "description", content: "Review the items in your cart and proceed to checkout." }, { property: "og:title", content: "Cart — JAV Wireless" }, { property: "og:description", content: "Your JAV Wireless shopping cart." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
   component: CartPage,
 });

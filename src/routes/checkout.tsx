@@ -11,6 +11,7 @@ import { money, useCart, type CartItem } from "@/lib/cart";
 import { deliveryLabels, paymentLabels, productImage, statusLabels } from "@/lib/site-data";
 
 export const Route = createFileRoute("/checkout")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "Checkout — JAV Wireless" }, { name: "description", content: "Enter your information and choose delivery and payment options." }, { property: "og:title", content: "Checkout — JAV Wireless" }, { property: "og:description", content: "Complete your purchase at JAV Wireless." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
   component: CheckoutPage,
 });

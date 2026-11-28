@@ -6,6 +6,7 @@ import { selectionLabel } from "@/lib/variants";
 import { statusLabels, deliveryLabels } from "@/lib/site-data";
 
 export const Route = createFileRoute("/_authenticated/mis-pedidos")({
+  staticData: { sitemap: false },
   head: () => ({ meta: [{ title: "My Orders — JAV Wireless" }, { name: "description", content: "View your JAV Wireless orders." }, { property: "og:title", content: "My Orders — JAV Wireless" }, { property: "og:description", content: "Your order history." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" }] }),
   component: MyOrders,
 });

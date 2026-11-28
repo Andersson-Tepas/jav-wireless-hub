@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PasswordField } from "@/components/password-field";
 
 export const Route = createFileRoute("/reset-password")({
+  staticData: { sitemap: false },
   head: () => ({
     meta: [
       { title: "Set a new password — JAV Wireless" },

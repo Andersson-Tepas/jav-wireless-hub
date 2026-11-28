@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 // PayPal redirects the buyer here after approval; the capture and verification happen on the server.
 export const Route = createFileRoute("/api/public/paypal-return")({
+  staticData: { sitemap: false },
   server: {
     handlers: {
       GET: async ({ request }) => {
