@@ -384,6 +384,7 @@ export type Database = {
       products: {
         Row: {
           active: boolean
+          archived_at: string | null
           brand: string
           capacity: string
           category_id: string
@@ -409,6 +410,7 @@ export type Database = {
         }
         Insert: {
           active?: boolean
+          archived_at?: string | null
           brand?: string
           capacity?: string
           category_id: string
@@ -434,6 +436,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          archived_at?: string | null
           brand?: string
           capacity?: string
           category_id?: string
@@ -682,6 +685,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      archive_or_delete_product: {
+        Args: { _product_id: string }
+        Returns: Json
+      }
       configure_initial_product_variants: {
         Args: {
           _color: boolean
@@ -711,6 +718,7 @@ export type Database = {
         Returns: boolean
       }
       parse_variant_price_override: { Args: { _val: Json }; Returns: number }
+      restore_archived_product: { Args: { _product_id: string }; Returns: Json }
       status_label: { Args: { s: string }; Returns: string }
       update_product_variant_prices: {
         Args: {

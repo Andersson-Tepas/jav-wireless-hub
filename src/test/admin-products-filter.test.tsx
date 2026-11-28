@@ -10,7 +10,7 @@ const makeProduct = (overrides: Partial<Product> & Pick<Product, "id" | "name" |
   brand: "Apple", model: "Model", capacity: "", price: 199, old_price: null, stock: 3, image: "phone-graphite",
   colors: [], description: "", features: [], specs: [], financing: null, active: true, is_new: false,
   is_featured: false, is_bestseller: false, is_offer: false, color_variants_enabled: false,
-  storage_variants_enabled: false, created_at: "2026-11-27", ...overrides,
+  storage_variants_enabled: false, archived_at: null, created_at: "2026-11-27", ...overrides,
 });
 
 const categories: AdminCategory[] = [
@@ -111,5 +111,29 @@ describe("Admin Products category filter UI", () => {
     expect(await screen.findByRole("button", { name: /Phones \(3\)/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Pixel 9")).toBeInTheDocument();
     expect(screen.queryByText("iPad Air")).not.toBeInTheDocument();
+  });
+
+  it("hides archived products from Catalog by default, preserves inactive drafts, and disables toggles in Archived view", () => {
+    const mixed: Product[] = [
+      ...products,
+      makeProduct({ id: "p-draft", name: "Draft Phone", brand: "Nokia", model: "G10", category_id: "telefonos", active: false, archived_at: null }),
+      makeProduct({ id: "p-arch", name: "Archived Phone", brand: "Motorola", model: "Edge", category_id: "telefonos", active: false, archived_at: "2026-11-28T15:00:00Z" }),
+    ];
+    renderProducts(mixed);
+
+    // Catalog view includes inactive non-archived draft, excludes archived product
+    expect(screen.getByRole("button", { name: /Catalog \(6\)/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Archived \(1\)/ })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Draft Phone")).toBeInTheDocument();
+    expect(screen.queryByText("Archived Phone")).not.toBeInTheDocument();
+
+    // Switch to Archived view: archived product shown, checkboxes disabled, Restore shown instead of Edit/Delete
+    fireEvent.click(screen.getByRole("button", { name: /Archived \(1\)/ }));
+    expect(screen.getByText("Archived Phone")).toBeInTheDocument();
+    expect(screen.queryByText("iPhone 16")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    for (const cb of screen.getAllByRole("checkbox")) expect(cb).toBeDisabled();
   });
 });

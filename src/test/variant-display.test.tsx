@@ -12,6 +12,7 @@ const product = (stock: number): Product => ({
   capacity: "", price: 499.99, old_price: null, stock, image: "phone-graphite", colors: [], description: "",
   features: [], specs: [], financing: null, active: true, is_new: false, is_featured: false, is_bestseller: false,
   is_offer: false, color_variants_enabled: false, storage_variants_enabled: true, created_at: "2026-11-27",
+  archived_at: null,
 });
 
 const variant = (productId: string, storage: string, stock: number): Variant => ({

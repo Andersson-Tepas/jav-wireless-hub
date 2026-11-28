@@ -140,7 +140,7 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
   const [{ data: products, error: pErr }, variantsRes] = await Promise.all([
     supabaseAdmin
       .from("products")
-      .select("id,name,price,stock,image,active,color_variants_enabled,storage_variants_enabled")
+      .select("id,name,price,stock,image,active,archived_at,color_variants_enabled,storage_variants_enabled")
       .in("id", productIds),
     variantIds.length
       ? supabaseAdmin
@@ -155,7 +155,7 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
 
   return items.map((item) => {
     const p = pMap.get(item.id);
-    if (!p || !p.active) {
+    if (!p || !p.active || p.archived_at) {
       return { id: item.id, variant_id: item.variant_id ?? null, available: false, price: null as number | null, stock: 0, image: null as string | null, color_snapshot: null as string | null, storage_snapshot: null as string | null };
     }
     if (hasVariants(p)) {

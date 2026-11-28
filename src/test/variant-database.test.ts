@@ -38,8 +38,9 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
     await db.unsafe(await readFile("drizzle/migrations/0008_variant_configuration_and_notification_guards.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0009_guard_initial_variant_bulk_config.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0010_variant_price_overrides.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0011_product_archive_and_safe_delete.sql", "utf8"));
     await db`insert into user_roles(user_id,role) values(${adminId}::uuid,'admin')`;
-    await db.unsafe("GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role; GRANT SELECT ON products TO anon,authenticated; ALTER TABLE products ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_products ON products FOR SELECT TO anon,authenticated USING(active OR public.has_role((select auth.uid()),'admin'));");
+    await db.unsafe("GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role; GRANT SELECT ON products TO anon,authenticated; ALTER TABLE products ENABLE ROW LEVEL SECURITY;");
   });
   afterAll(async () => { await db.end(); });
   it("creates legacy orders with authoritative price, sums duplicate lines, and retains null variant snapshots", async () => {
@@ -252,5 +253,91 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
     expect(Number(ord.items.find(i => i.color_snapshot === "Black")?.price)).toBe(25);
     expect(Number(ord.items.find(i => i.color_snapshot === "Blue")?.price)).toBe(39.95);
     expect(await stock(id)).toBe(4);
+  });
+
+  it("safely archives products with variants, orders, inventory history, or promotions, deletes unlinked products, and restores to inactive draft", async () => {
+    const archiveAs = async (uid: string | null, id: string) => db.begin(async sql => {
+      if (uid) await sql`select set_config('request.jwt.claim.sub',${uid},true)`;
+      const [r] = await sql`select archive_or_delete_product(${id}::uuid) as result`;
+      return r?.["result"] as { action: string; archived_at?: string; reasons?: string[] };
+    });
+    const restoreAs = async (uid: string | null, id: string) => db.begin(async sql => {
+      if (uid) await sql`select set_config('request.jwt.claim.sub',${uid},true)`;
+      const [r] = await sql`select restore_archived_product(${id}::uuid) as result`;
+      return r?.["result"] as { action: string; active: boolean };
+    });
+
+    // 1. Unlinked product with no history or variants is hard-deleted cleanly
+    const unlinkedId = await product(0);
+    const delRes = await archiveAs(adminId, unlinkedId);
+    expect(delRes.action).toBe("deleted");
+    expect(await db`select id from products where id=${unlinkedId}::uuid`).toHaveLength(0);
+
+    // 2. Unauthorized callers are rejected
+    const nonAdmin = crypto.randomUUID();
+    const protectedId = await product(2);
+    await expect(archiveAs(nonAdmin, protectedId)).rejects.toThrow("Forbidden");
+    await expect(restoreAs(nonAdmin, protectedId)).rejects.toThrow("Forbidden");
+
+    // 3. Product with configured variants is archived (not deleted), retaining variants, stock, pricing, and blocking checkout/edits
+    const varId = await product(3);
+    await configure(varId, true, false, [combination("Black", null, 2), combination("White", null, 1)], 3);
+    const varRes = await archiveAs(adminId, varId);
+    expect(varRes.action).toBe("archived");
+    expect(varRes.reasons).toContain("variants");
+    const [archRow] = await db`select active, archived_at, stock from products where id=${varId}::uuid`;
+    expect(archRow?.["active"]).toBe(false);
+    expect(archRow?.["archived_at"]).not.toBeNull();
+    expect(Number(archRow?.["stock"])).toBe(3);
+    expect(await db`select id from product_variants where product_id=${varId}::uuid`).toHaveLength(2);
+
+    // Archived product cannot be purchased, reactivated directly, or adjusted
+    const [vBlack] = await db`select id from product_variants where product_id=${varId}::uuid and color_name='Black'`;
+    await expect(order(input([{ id: varId, variant_id: String(vBlack?.["id"]), quantity: 1 }]))).rejects.toThrow("no longer available");
+    await expect(db`update products set active=true where id=${varId}::uuid`).rejects.toThrow("Product is archived");
+    await expect(db.begin(async sql => {
+      await sql`select set_config('request.jwt.claim.sub',${adminId},true)`;
+      await sql`select adjust_product_inventory(${varId}::uuid,${String(vBlack?.["id"])}::uuid,1,2)`;
+    })).rejects.toThrow("Product is archived");
+
+    // Public RLS hides archived product and its variants
+    const pubVisible = await db.begin(async sql => {
+      await sql`set local role anon`;
+      return sql`select id from products where id=${varId}::uuid`;
+    });
+    expect(pubVisible).toHaveLength(0);
+
+    // 4. Restore brings product back as inactive draft with stock/variants intact
+    const restRes = await restoreAs(adminId, varId);
+    expect(restRes.action).toBe("restored");
+    expect(restRes.active).toBe(false);
+    const [restoredRow] = await db`select active, archived_at, stock from products where id=${varId}::uuid`;
+    expect(restoredRow?.["active"]).toBe(false);
+    expect(restoredRow?.["archived_at"]).toBeNull();
+    expect(Number(restoredRow?.["stock"])).toBe(3);
+
+    // 5. Product with order reference is archived, retaining order_items
+    const ordProdId = await product(2);
+    await order(input([{ id: ordProdId, quantity: 1 }]));
+    const ordArch = await archiveAs(adminId, ordProdId);
+    expect(ordArch.action).toBe("archived");
+    expect(ordArch.reasons).toContain("orders");
+    expect(await db`select id from order_items where product_id=${ordProdId}::uuid`).toHaveLength(1);
+
+    // 6. Product with inventory history only is archived, retaining inventory_movements
+    const invProdId = await product(5); // initial stock trigger logs 1 inventory_movements row
+    const invArch = await archiveAs(adminId, invProdId);
+    expect(invArch.action).toBe("archived");
+    expect(invArch.reasons).toContain("inventory_history");
+    expect(await db`select id from inventory_movements where product_id=${invProdId}::uuid`).toHaveLength(1);
+
+    // 7. Product with promotion link only is archived, retaining promotion_products
+    const promoProdId = await product(0);
+    const [promo] = await db`insert into promotions(title) values('Sale') returning id`;
+    await db`insert into promotion_products(promotion_id,product_id) values(${String(promo?.["id"])}::uuid,${promoProdId}::uuid)`;
+    const promoArch = await archiveAs(adminId, promoProdId);
+    expect(promoArch.action).toBe("archived");
+    expect(promoArch.reasons).toEqual(["promotions"]);
+    expect(await db`select product_id from promotion_products where product_id=${promoProdId}::uuid`).toHaveLength(1);
   });
 });

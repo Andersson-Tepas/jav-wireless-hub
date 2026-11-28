@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { FileArchive, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { FileArchive, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -73,25 +73,51 @@ export function Products() {
   const invalidate = useInvalidate();
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [importingZip, setImportingZip] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [categoryId, setCategoryId] = useState("all");
-  const refresh = () => invalidate("admin-products", "products", "admin-inventory");
-  const categoryOptions = useMemo(() => buildAdminCategoryOptions(cats, data), [cats, data]);
+  const [viewMode, setViewMode] = useState<"catalog" | "archived">("catalog");
+  const refresh = () => invalidate("admin-products", "products", "admin-inventory", "product-variants");
+  const catalogProducts = useMemo(() => data.filter((p) => !p.archived_at), [data]);
+  const archivedProducts = useMemo(() => data.filter((p) => Boolean(p.archived_at)), [data]);
+  const visiblePool = viewMode === "archived" ? archivedProducts : catalogProducts;
+  const categoryOptions = useMemo(() => buildAdminCategoryOptions(cats, visiblePool), [cats, visiblePool]);
   const categoryLabels = useMemo(() => new Map(categoryOptions.map((c) => [c.id, c.label])), [categoryOptions]);
   const activeCategory = categoryId === "all" ? undefined : categoryOptions.find((c) => c.id === categoryId);
-  const list = useMemo(() => filterAdminProducts(data, categoryId, filter), [data, categoryId, filter]);
+  const list = useMemo(() => filterAdminProducts(visiblePool, categoryId, filter), [visiblePool, categoryId, filter]);
   const hasActiveFilter = categoryId !== "all" || filter.trim() !== "";
 
   async function remove(p: Product) {
-    if (!confirm(`Delete "${p.name}"? If it has orders, it will be deactivated instead of deleted.`)) return;
-    const { data: used } = await supabase.from("order_items").select("id").eq("product_id", p.id).limit(1);
-    const { error } = used?.length ? await supabase.from("products").update({ active: false }).eq("id", p.id) : await supabase.from("products").delete().eq("id", p.id);
-    if (error) { toast.error("Could not delete"); return; }
-    toast.success(used?.length ? "Product deactivated because it has orders" : "Product deleted"); refresh();
+    if (!confirm(`Remove "${p.name}" from the catalog?\n\nIf it has variants, inventory history, orders, or promotions, it will be archived (hidden from the storefront with all history retained). Otherwise it will be permanently deleted.`)) return;
+    setBusyId(p.id);
+    const { data: res, error } = await supabase.rpc("archive_or_delete_product", { _product_id: p.id });
+    setBusyId(null);
+    if (error) {
+      const msg = error.message.includes("Forbidden") ? "Admin permission is required to remove products." : error.message.includes("Product not found") ? "This product was already removed. Refreshing list." : `Could not remove product: ${error.message}`;
+      toast.error(msg);
+      if (error.message.includes("Product not found")) refresh();
+      return;
+    }
+    const action = (res as { action?: string } | null)?.action;
+    toast.success(action === "deleted" ? "Product deleted" : "Product archived");
+    refresh();
+  }
+  async function restore(p: Product) {
+    setBusyId(p.id);
+    const { error } = await supabase.rpc("restore_archived_product", { _product_id: p.id });
+    setBusyId(null);
+    if (error) {
+      const msg = error.message.includes("Forbidden") ? "Admin permission is required to restore products." : `Could not restore product: ${error.message}`;
+      toast.error(msg);
+      return;
+    }
+    toast.success("Product restored as inactive draft");
+    refresh();
   }
   async function toggle(p: Product, k: "is_featured" | "is_offer" | "active", v: boolean) {
+    if (p.archived_at) { toast.error("Restore this archived product before changing its status"); return; }
     const { error } = await supabase.from("products").update({ [k]: v } as never).eq("id", p.id);
-    if (error) toast.error("Could not save"); else refresh();
+    if (error) toast.error(`Could not save: ${error.message}`); else refresh();
   }
 
   return (
@@ -100,11 +126,19 @@ export function Products() {
         <input className="field max-w-sm" placeholder="Search products..." aria-label="Search products" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Button onClick={() => setEditing("new")}><Plus /> New product</Button>
         <Button variant="outline" onClick={() => setImportingZip(true)}><FileArchive /> Import products (ZIP)</Button>
+        <div role="group" aria-label="Product archive view" className="ml-auto flex items-center gap-1.5">
+          <button type="button" className="chip" data-active={viewMode === "catalog"} aria-pressed={viewMode === "catalog"} onClick={() => setViewMode("catalog")}>
+            Catalog <span className="text-xs opacity-75">({catalogProducts.length})</span>
+          </button>
+          <button type="button" className="chip" data-active={viewMode === "archived"} aria-pressed={viewMode === "archived"} onClick={() => setViewMode("archived")}>
+            Archived <span className="text-xs opacity-75">({archivedProducts.length})</span>
+          </button>
+        </div>
       </div>
       <div className="space-y-2">
         <div role="group" aria-label="Filter products by category" className="flex flex-wrap items-center gap-2">
           <button type="button" className="chip" data-active={categoryId === "all"} aria-pressed={categoryId === "all"} onClick={() => setCategoryId("all")}>
-            All categories <span className="text-xs opacity-75">({data.length})</span>
+            All categories <span className="text-xs opacity-75">({visiblePool.length})</span>
           </button>
           {categoryOptions.map((c) => (
             <button key={c.id} type="button" className="chip" data-active={categoryId === c.id} aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)}>
@@ -114,7 +148,7 @@ export function Products() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <p aria-live="polite">
-            Showing <span className="font-semibold text-foreground">{list.length}</span> of {data.length} products
+            Showing <span className="font-semibold text-foreground">{list.length}</span> of {visiblePool.length} {viewMode === "archived" ? "archived products" : "products"}
             {activeCategory ? <> in <span className="font-semibold text-foreground">{activeCategory.label}</span></> : null}
             {filter.trim() ? <> matching &ldquo;{filter.trim()}&rdquo;</> : null}
           </p>
@@ -131,19 +165,25 @@ export function Products() {
           <tbody className="divide-y divide-border">
             {list.map((p) => (
             <tr key={p.id} className={p.active ? "" : "opacity-60"}>
-              <td className="flex items-center gap-3 p-3"><img src={productImage(p.image)} alt="" className="size-10 rounded object-cover" /><div><p className="font-semibold">{localizeProduct(p).name}</p><p className="text-xs text-muted-foreground">{p.brand} {p.model}</p></div></td>
+              <td className="flex items-center gap-3 p-3"><img src={productImage(p.image)} alt="" className="size-10 rounded object-cover" /><div><p className="font-semibold">{localizeProduct(p).name}</p><p className="text-xs text-muted-foreground">{p.brand} {p.model}{p.archived_at ? ` · Archived ${fmt(p.archived_at)}` : ""}</p></div></td>
               <td>{categoryLabels.get(p.category_id) ?? p.category_id}</td>
               <td className="font-semibold">{money(Number(p.price))}{p.old_price ? <span className="ml-1 text-xs text-muted-foreground line-through">{money(Number(p.old_price))}</span> : null}</td>
               <td>{p.stock}</td>
-              {(["is_featured", "is_offer", "active"] as const).map((k) => <td key={k} className="text-center"><input type="checkbox" aria-label={k} className="size-4 accent-primary" checked={p[k]} onChange={(e) => toggle(p, k, e.target.checked)} /></td>)}
-              <td className="whitespace-nowrap pr-3 text-right"><Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing(p)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label="Delete" onClick={() => remove(p)}><Trash2 /></Button></td>
+              {(["is_featured", "is_offer", "active"] as const).map((k) => <td key={k} className="text-center"><input type="checkbox" aria-label={k} disabled={Boolean(p.archived_at)} className="size-4 accent-primary disabled:cursor-not-allowed disabled:opacity-40" checked={p[k]} onChange={(e) => toggle(p, k, e.target.checked)} /></td>)}
+              <td className="whitespace-nowrap pr-3 text-right">
+                {p.archived_at ? (
+                  <Button size="sm" variant="outline" disabled={busyId === p.id} onClick={() => restore(p)}><RotateCcw className="size-3.5" /> Restore</Button>
+                ) : (
+                  <><Button size="icon" variant="ghost" aria-label="Edit" onClick={() => setEditing(p)}><Pencil /></Button><Button size="icon" variant="ghost" aria-label="Delete" disabled={busyId === p.id} onClick={() => remove(p)}><Trash2 /></Button></>
+                )}
+              </td>
             </tr>))}
             {list.length === 0 && (
               <tr>
                 <td colSpan={8} className="p-8 text-center">
-                  <p className="font-semibold text-foreground">No products match the current filter.</p>
+                  <p className="font-semibold text-foreground">{viewMode === "archived" && !hasActiveFilter ? "No archived products." : "No products match the current filter."}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {activeCategory ? `No products found in ${activeCategory.label}${filter.trim() ? ` for "${filter.trim()}"` : ""}.` : "Try a different search term or reset filters."}
+                    {viewMode === "archived" && !hasActiveFilter ? "Products with history that are removed from the catalog appear here and can be restored anytime." : activeCategory ? `No products found in ${activeCategory.label}${filter.trim() ? ` for "${filter.trim()}"` : ""}.` : "Try a different search term or reset filters."}
                   </p>
                   {hasActiveFilter && (
                     <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -270,7 +310,8 @@ export function Inventory() {
   const low = lowStockFrom(settings);
   const [view, setView] = useState<"all" | "low" | "out">("all");
   const { data: moves = [] } = useQuery({ queryKey: ["admin-inventory"], queryFn: async () => (await supabase.from("inventory_movements").select("*, products(name)").order("created_at", { ascending: false }).limit(100)).data ?? [] });
-  const list = products.filter((p) => view === "all" || (view === "low" ? p.stock > 0 && p.stock <= low : p.stock === 0));
+  const liveProducts = useMemo(() => products.filter((p) => !p.archived_at), [products]);
+  const list = liveProducts.filter((p) => view === "all" || (view === "low" ? p.stock > 0 && p.stock <= low : p.stock === 0));
 
   async function adjust(p: Product, delta: number) {
     if (!delta) return;
@@ -284,7 +325,7 @@ export function Inventory() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        {([["all", `All (${products.length})`], ["low", `Low stock ≤ ${low} (${products.filter((p) => p.stock > 0 && p.stock <= low).length})`], ["out", `Out of stock (${products.filter((p) => p.stock === 0).length})`]] as const).map(([k, l]) => <button key={k} type="button" className="chip" data-active={view === k} onClick={() => setView(k)}>{l}</button>)}
+        {([["all", `All (${liveProducts.length})`], ["low", `Low stock ≤ ${low} (${liveProducts.filter((p) => p.stock > 0 && p.stock <= low).length})`], ["out", `Out of stock (${liveProducts.filter((p) => p.stock === 0).length})`]] as const).map(([k, l]) => <button key={k} type="button" className="chip" data-active={view === k} onClick={() => setView(k)}>{l}</button>)}
       </div>
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full min-w-[640px] text-sm">

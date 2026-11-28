@@ -26,7 +26,7 @@ export const localizeProduct = (p: Product): Product => ({ ...p, ...(productCopy
 export const productsQuery = queryOptions({
   queryKey: ["products"],
   queryFn: async () => {
-    const { data, error } = await supabase.from("products").select("*").eq("active", true).order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("products").select("*").eq("active", true).is("archived_at", null).order("created_at", { ascending: false });
     if (error) throw error;
     return data.map(localizeProduct);
   },

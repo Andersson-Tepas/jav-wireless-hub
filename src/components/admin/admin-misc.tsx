@@ -528,7 +528,7 @@ export function Promotions() {
 
         </div>))}
 
-      {editing && <PromoEditor p={editing === "new" ? undefined : editing} products={products} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); invalidate("admin-promotions", "promotions"); }} />}
+      {editing && <PromoEditor p={editing === "new" ? undefined : editing} products={products.filter((x) => !x.archived_at)} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); invalidate("admin-promotions", "promotions"); }} />}
 
     </div>
 

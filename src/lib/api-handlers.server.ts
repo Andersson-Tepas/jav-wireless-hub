@@ -10,13 +10,13 @@ const must = <T>(r: { data: T; error: { message: string } | null }) => { if (r.e
 // ---------- Public ----------
 export const listProducts = handle(async ({ request }: Ctx) => {
   const u = new URL(request.url);
-  let q = publicClient().from("products").select("*, product_variants(*)").eq("active", true).order("created_at", { ascending: false });
+  let q = publicClient().from("products").select("*, product_variants(*)").eq("active", true).is("archived_at", null).order("created_at", { ascending: false });
   const cat = u.searchParams.get("category"); if (cat) q = q.eq("category_id", cat);
   const search = u.searchParams.get("q"); if (search) q = q.ilike("name", `%${search.replace(/[%_,()]/g, "")}%`);
   return ok(must(await q));
 });
 export const getProduct = handle(async ({ params }: Ctx) => {
-  const p = must(await publicClient().from("products").select("*, product_variants(*)").eq("id", params["id"]!).eq("active", true).maybeSingle());
+  const p = must(await publicClient().from("products").select("*, product_variants(*)").eq("id", params["id"]!).eq("active", true).is("archived_at", null).maybeSingle());
   if (!p) throw new ApiError(404, "Product not found");
   return ok(p);
 });
@@ -52,11 +52,8 @@ export const adminUpdateProduct = handle(async ({ request, params }: Ctx) => {
 export const adminDeleteProduct = handle(async ({ request, params }: Ctx) => {
   const { supabase } = await requireAdmin(request);
   const id = params["id"]!;
-  // Products referenced by orders are deactivated instead of deleted to keep order history intact.
-  const used = must(await supabase.from("order_items").select("id", { count: "exact", head: false }).eq("product_id", id).limit(1));
-  if (used?.length) { must(await supabase.from("products").update({ active: false }).eq("id", id)); return ok({ id, deactivated: true }); }
-  must(await supabase.from("products").delete().eq("id", id));
-  return ok({ id, deleted: true });
+  const res = must(await supabase.rpc("archive_or_delete_product", { _product_id: id })) as { action?: string; archived_at?: string; reasons?: string[] } | null;
+  return ok({ id, deleted: res?.action === "deleted", archived: res?.action === "archived", ...(res ?? {}) });
 });
 export const adminListCategories = handle(async ({ request }: Ctx) => {
   const { supabase } = await requireAdmin(request);

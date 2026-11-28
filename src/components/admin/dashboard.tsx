@@ -14,7 +14,7 @@ export function Dashboard() {
   const live = orders.filter((o) => o.status !== "cancelled");
   const salesToday = live.filter((o) => new Date(o.created_at).toDateString() === today && o.payment_status === "confirmed").reduce((n, o) => n + Number(o.total), 0);
   const count = (s: string[]) => live.filter((o) => s.includes(o.status)).length;
-  const active = products.filter((p) => p.active);
+  const active = products.filter((p) => p.active && !p.archived_at);
 
   return (
     <div className="space-y-8">
