@@ -25,6 +25,7 @@ export type BrandProductInput = {
   brand: string;
   category_id?: string | null;
   active?: boolean | null;
+  archived_at?: string | null;
 };
 
 const PLACEHOLDER_BRANDS = new Set([
@@ -62,23 +63,29 @@ const PRIORITY_ORDER = [
   "apple",
   "samsung",
   "dewalt",
-  "dior",
+  "ridgid",
+  "jav jewelry",
   "hp",
+  "dior",
   "milwaukee",
+  "makita",
   "versace",
   "motorola",
-  "microsoft",
-  "makita",
-  "giorgio armani",
-  "amazon",
-  "nokia",
-  "ridgid",
-  "calvin klein",
   "acer",
-  "ralph lauren",
+  "hypergear",
+  "armaf",
+  "microsoft",
   "toshiba",
-  "ryobi",
+  "calvin klein",
+  "ralph lauren",
   "michael kors",
+  "giorgio armani",
+  "nokia",
+  "amazon",
+  "ryobi",
+  "dialn",
+  "prodigee",
+  "moschino",
   "tcl",
   "boss",
   "carolina herrera",
@@ -87,19 +94,14 @@ const PRIORITY_ORDER = [
   "nautica",
   "cricket",
   "jimmy choo",
-  "moschino",
   "rabanne",
   "hurley",
   "swann",
   "ariana grande",
-  "armaf",
   "lattafa",
-  "hypergear",
   "monster smart",
-  "prodigee",
   "naztech",
   "mycharge",
-  "dialn",
   "paris hilton",
   "eyfel",
   "v.v. love",
@@ -120,7 +122,7 @@ export function deriveCatalogBrands(products: readonly BrandProductInput[]): Hom
   const buckets = new Map<string, { counts: Map<string, number>; total: number }>();
 
   for (const product of products) {
-    if (product.active === false) continue;
+    if (product.active === false || product.archived_at != null) continue;
     const cleaned = product.brand.trim().replace(/\s+/g, " ");
     const key = cleaned.toLowerCase();
     if (PLACEHOLDER_BRANDS.has(key)) continue;

@@ -99,6 +99,55 @@ describe("Home brand carousel behavior", () => {
     expect(derived.find((b) => b.name === "V.V. Love")?.logo).toBeUndefined();
   });
 
+  it("matches the full active non-archived catalog without placeholders, archived brands, or duplicates", () => {
+    const activeCounts: Array<[string, number]> = [
+      ["DeWalt", 17], ["RIDGID", 12], ["Samsung", 10], ["Apple", 9], ["JAV Jewelry", 6],
+      ["HyperGear", 4], ["Makita", 4], ["Milwaukee", 4], ["Armaf", 3], ["Versace", 3],
+      ["Acer", 2], ["Calvin Klein", 2], ["DIALN", 2], ["Michael Kors", 2], ["Moschino", 2],
+      ["Motorola", 2], ["Prodigee", 2], ["Ralph Lauren", 2], ["Amazon", 1], ["Ariana Grande", 1],
+      ["BOSS", 1], ["Carolina Herrera", 1], ["Cricket", 1], ["Dior", 1], ["Disney", 1],
+      ["EYFEL", 1], ["Giorgio Armani", 1], ["HP", 1], ["Hurley", 1], ["Jimmy Choo", 1],
+      ["Lancôme", 1], ["Lattafa", 1], ["Microsoft", 1], ["Monster Smart", 1], ["myCharge", 1],
+      ["Nautica", 1], ["Naztech", 1], ["Nokia", 1], ["Paris Hilton", 1], ["Rabanne", 1],
+      ["Ryobi", 1], ["Sim", 1], ["Swann", 1], ["TCL", 1], ["Toshiba", 1], ["V.V. Love", 1],
+    ];
+    const catalogFixture: BrandProductInput[] = [
+      ...activeCounts.flatMap(([brand, count]) =>
+        Array.from({ length: count }, () => ({ brand, active: true, archived_at: null })),
+      ),
+      { brand: "To be confirmed", active: true, archived_at: null },
+      { brand: "Unbranded", active: true, archived_at: null },
+      { brand: "ArchivedOnlyBrand", active: true, archived_at: "2026-11-28T00:00:00Z" },
+      { brand: "InactiveOnlyBrand", active: false, archived_at: null },
+    ];
+
+    const derived = deriveCatalogBrands(catalogFixture);
+    const names = derived.map((b) => b.name);
+
+    expect(names).toHaveLength(activeCounts.length);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(activeCounts.length);
+    expect(new Set(names)).toEqual(new Set(activeCounts.map(([brand]) => brand)));
+    expect(names).not.toContain("To be confirmed");
+    expect(names).not.toContain("Unbranded");
+    expect(names).not.toContain("ArchivedOnlyBrand");
+    expect(names).not.toContain("InactiveOnlyBrand");
+    expect(names.slice(0, 12)).toEqual([
+      "Apple",
+      "Samsung",
+      "DeWalt",
+      "RIDGID",
+      "JAV Jewelry",
+      "HP",
+      "Dior",
+      "Milwaukee",
+      "Makita",
+      "Versace",
+      "Motorola",
+      "Acer",
+    ]);
+    expect(derived.find((b) => b.name === "Apple")?.logo?.title).toBe("Apple");
+  });
+
   it("hides while empty and initializes motion once active products load", () => {
     const { rerender } = render(<BrandCarousel products={[]} />);
     expect(screen.queryByRole("heading", { name: "Top Brands at JAV Wireless" })).toBeNull();
