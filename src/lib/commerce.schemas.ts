@@ -14,6 +14,7 @@ export const orderSchema = z
     expected_total: z.number().min(0).max(10_000_000).optional(),
     address: z.string().trim().max(300).optional(),
     delivery_method: z.enum(["pickup", "shipping"]),
+    destination_country: z.literal("US").optional(),
     payment_method: z.enum(["card", "paypal", "zelle"]),
     payment_reference: z.string().trim().max(2000).optional(),
     notes: z.string().trim().max(500).optional(),
@@ -31,7 +32,7 @@ export const orderSchema = z
   .refine(
     (d) =>
       d.delivery_method !== "shipping" ||
-      (d.address && d.address.length > 5),
+      (d.destination_country === "US" && d.address && d.address.length > 5),
     {
       message: "Shipping address is required",
       path: ["address"],

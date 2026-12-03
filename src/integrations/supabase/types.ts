@@ -21,6 +21,7 @@ export type Database = {
           name: string
           sort: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           id: string
@@ -46,6 +47,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -68,6 +70,257 @@ export type Database = {
         }
         Relationships: []
       }
+      international_quote_rate_limits: {
+        Row: {
+          rate_key: string
+          request_count: number
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          rate_key: string
+          request_count?: number
+          window_start: string
+        }
+        Update: {
+          rate_key?: string
+          request_count?: number
+          window_start?: string
+        }
+        Relationships: []
+      }
+      international_quote_settings: {
+        Row: {
+          allowed_countries: string[]
+          conservative_fixed: number
+          conservative_rate: number
+          id: boolean
+          margin_percent: number
+          paypal_domestic_fixed: number
+          paypal_domestic_rate: number
+          paypal_international_fixed: number
+          paypal_international_rate: number
+          stripe_domestic_fixed: number
+          stripe_domestic_rate: number
+          stripe_international_fixed: number
+          stripe_international_rate: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_countries?: string[]
+          conservative_fixed?: number
+          conservative_rate?: number
+          id?: boolean
+          margin_percent?: number
+          paypal_domestic_fixed?: number
+          paypal_domestic_rate?: number
+          paypal_international_fixed?: number
+          paypal_international_rate?: number
+          stripe_domestic_fixed?: number
+          stripe_domestic_rate?: number
+          stripe_international_fixed?: number
+          stripe_international_rate?: number
+          updated_at?: string
+        }
+        Update: {
+          allowed_countries?: string[]
+          conservative_fixed?: number
+          conservative_rate?: number
+          id?: boolean
+          margin_percent?: number
+          paypal_domestic_fixed?: number
+          paypal_domestic_rate?: number
+          paypal_international_fixed?: number
+          paypal_international_rate?: number
+          stripe_domestic_fixed?: number
+          stripe_domestic_rate?: number
+          stripe_international_fixed?: number
+          stripe_international_rate?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      international_shipping_quote_items: {
+        Row: {
+          category_id: string
+          color_snapshot: string | null
+          id: string
+          image: string | null
+          name: string
+          product_id: string
+          quantity: number
+          quote_id: string
+          stock_at_request: number
+          storage_snapshot: string | null
+          unit_price: number
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category_id: string
+          color_snapshot?: string | null
+          id?: string
+          image?: string | null
+          name: string
+          product_id: string
+          quantity: number
+          quote_id: string
+          stock_at_request: number
+          storage_snapshot?: string | null
+          unit_price: number
+          variant_id?: string | null
+        }
+        Update: {
+          category_id?: string
+          color_snapshot?: string | null
+          id?: string
+          image?: string | null
+          name?: string
+          product_id?: string
+          quantity?: number
+          quote_id?: string
+          stock_at_request?: number
+          storage_snapshot?: string | null
+          unit_price?: number
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "international_shipping_quote_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "international_shipping_quote_items_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "international_shipping_quotes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "international_shipping_quote_items_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      international_shipping_quotes: {
+        Row: {
+          address_line2: string | null
+          admin_notes: string | null
+          brokerage_insurance: number | null
+          checkout_fingerprint: string
+          checkout_key: string
+          city: string
+          created_at: string
+          currency: string
+          customer_name: string
+          destination_country: string
+          duties_payer: string | null
+          duties_taxes: number | null
+          email: string
+          final_total: number | null
+          finalized_at: string | null
+          fulfillment_margin: number | null
+          id: string
+          margin_percent: number
+          merchandise_service_total: number | null
+          merchandise_subtotal: number
+          notes: string | null
+          payment_country: string | null
+          phone: string
+          postal_code: string
+          quote_expires_at: string | null
+          recipient_name: string
+          recipient_phone: string
+          reference: string
+          region: string
+          review_checklist: NonNullable<Json>
+          status: string
+          street_address: string
+          transport_cost: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address_line2?: string | null
+          admin_notes?: string | null
+          brokerage_insurance?: number | null
+          checkout_fingerprint: string
+          checkout_key: string
+          city: string
+          created_at?: string
+          currency?: string
+          customer_name: string
+          destination_country: string
+          duties_payer?: string | null
+          duties_taxes?: number | null
+          email: string
+          final_total?: number | null
+          finalized_at?: string | null
+          fulfillment_margin?: number | null
+          id?: string
+          margin_percent: number
+          merchandise_service_total?: number | null
+          merchandise_subtotal: number
+          notes?: string | null
+          payment_country?: string | null
+          phone: string
+          postal_code: string
+          quote_expires_at?: string | null
+          recipient_name: string
+          recipient_phone: string
+          reference?: string
+          region: string
+          review_checklist?: NonNullable<Json>
+          status?: string
+          street_address: string
+          transport_cost?: number | null
+          updated_at?: string
+        }
+        Update: {
+          address_line2?: string | null
+          admin_notes?: string | null
+          brokerage_insurance?: number | null
+          checkout_fingerprint?: string
+          checkout_key?: string
+          city?: string
+          created_at?: string
+          currency?: string
+          customer_name?: string
+          destination_country?: string
+          duties_payer?: string | null
+          duties_taxes?: number | null
+          email?: string
+          final_total?: number | null
+          finalized_at?: string | null
+          fulfillment_margin?: number | null
+          id?: string
+          margin_percent?: number
+          merchandise_service_total?: number | null
+          merchandise_subtotal?: number
+          notes?: string | null
+          payment_country?: string | null
+          phone?: string
+          postal_code?: string
+          quote_expires_at?: string | null
+          recipient_name?: string
+          recipient_phone?: string
+          reference?: string
+          region?: string
+          review_checklist?: NonNullable<Json>
+          status?: string
+          street_address?: string
+          transport_cost?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       inventory_movements: {
         Row: {
           created_at: string
@@ -82,6 +335,7 @@ export type Database = {
           variant_id: string | null
           variant_label: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -135,6 +389,7 @@ export type Database = {
           recipient: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           channel?: string
           created_at?: string
@@ -176,6 +431,7 @@ export type Database = {
           storage_snapshot: string | null
           variant_id: string | null
         }
+        ComputedFields: never
         Insert: {
           color_snapshot?: string | null
           id?: string
@@ -234,6 +490,7 @@ export type Database = {
           previous_status: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           changed_by?: string | null
           changed_by_email?: string | null
@@ -286,6 +543,7 @@ export type Database = {
           tracking_number: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           archived?: boolean
@@ -347,6 +605,7 @@ export type Database = {
           stock: number
           storage: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           color_hex?: string | null
@@ -404,10 +663,11 @@ export type Database = {
           name: string
           old_price: number | null
           price: number
-          specs: Json
+          specs: NonNullable<Json>
           stock: number
           storage_variants_enabled: boolean
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           archived_at?: string | null
@@ -430,7 +690,7 @@ export type Database = {
           name: string
           old_price?: number | null
           price?: number
-          specs?: Json
+          specs?: NonNullable<Json>
           stock?: number
           storage_variants_enabled?: boolean
         }
@@ -456,7 +716,7 @@ export type Database = {
           name?: string
           old_price?: number | null
           price?: number
-          specs?: Json
+          specs?: NonNullable<Json>
           stock?: number
           storage_variants_enabled?: boolean
         }
@@ -475,6 +735,7 @@ export type Database = {
           product_id: string
           promotion_id: string
         }
+        ComputedFields: never
         Insert: {
           product_id: string
           promotion_id: string
@@ -511,6 +772,7 @@ export type Database = {
           starts_at: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -538,7 +800,7 @@ export type Database = {
           amount: number | null
           created_at: string
           customer_name: string
-          details: Json
+          details: NonNullable<Json>
           email: string
           id: string
           internal_notes: string | null
@@ -552,11 +814,12 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           created_at?: string
           customer_name: string
-          details?: Json
+          details?: NonNullable<Json>
           email: string
           id?: string
           internal_notes?: string | null
@@ -574,7 +837,7 @@ export type Database = {
           amount?: number | null
           created_at?: string
           customer_name?: string
-          details?: Json
+          details?: NonNullable<Json>
           email?: string
           id?: string
           internal_notes?: string | null
@@ -597,7 +860,7 @@ export type Database = {
           cost: string
           description: string
           fee: number | null
-          fields: Json
+          fields: NonNullable<Json>
           name: string
           requirements: string[]
           short: string
@@ -605,13 +868,14 @@ export type Database = {
           sort: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           amount_field?: boolean
           cost?: string
           description?: string
           fee?: number | null
-          fields?: Json
+          fields?: NonNullable<Json>
           name: string
           requirements?: string[]
           short?: string
@@ -625,7 +889,7 @@ export type Database = {
           cost?: string
           description?: string
           fee?: number | null
-          fields?: Json
+          fields?: NonNullable<Json>
           name?: string
           requirements?: string[]
           short?: string
@@ -641,6 +905,7 @@ export type Database = {
           key: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           is_public?: boolean
           key: string
@@ -659,6 +924,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -718,8 +984,29 @@ export type Database = {
         Returns: boolean
       }
       parse_variant_price_override: { Args: { _val: Json }; Returns: number }
+      preview_international_quote: {
+        Args: { _quote_id: string }
+        Returns: Json
+      }
       restore_archived_product: { Args: { _product_id: string }; Returns: Json }
+      review_international_quote: {
+        Args: {
+          _expected_subtotal: number
+          _finalize: boolean
+          _input: Json
+          _quote_id: string
+        }
+        Returns: Json
+      }
       status_label: { Args: { s: string }; Returns: string }
+      submit_international_quote: {
+        Args: { _fingerprint: string; _input: Json }
+        Returns: Json
+      }
+      update_international_quote_margin: {
+        Args: { _margin_percent: number; _quote_id: string }
+        Returns: undefined
+      }
       update_product_variant_prices: {
         Args: {
           _expected_base_price: number

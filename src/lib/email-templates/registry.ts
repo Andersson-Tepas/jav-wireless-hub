@@ -1,4 +1,6 @@
 import { template as formSubmission } from './form-submission'
+import { template as internationalQuoteConfirmation } from './international-quote-confirmation'
+import { template as internationalQuoteReady } from './international-quote-ready'
 import type { ComponentType } from 'react'
 
 export interface TemplateEntry {
@@ -20,6 +22,6 @@ export interface TemplateEntry {
  */
 export const TEMPLATES: Record<string, TemplateEntry> = {
   'form-submission': formSubmission,
-  // Add templates here as they are created, e.g.:
-  // 'welcome': welcomeTemplate,
+  'international-quote-confirmation': internationalQuoteConfirmation,
+  'international-quote-ready': internationalQuoteReady,
 }

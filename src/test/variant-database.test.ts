@@ -39,6 +39,12 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
     await db.unsafe(await readFile("drizzle/migrations/0009_guard_initial_variant_bulk_config.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0010_variant_price_overrides.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0011_product_archive_and_safe_delete.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0012_international_product_quotes.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0013_draft_international_quote_margin.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0014_international_quote_lifecycle_guard.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0015_fix_international_quote_product_lock.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0016_restrict_international_quote_trigger_functions.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0017_concurrent_international_quote_idempotency.sql", "utf8"));
     await db`insert into user_roles(user_id,role) values(${adminId}::uuid,'admin')`;
     await db.unsafe("GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role; GRANT SELECT ON products TO anon,authenticated; ALTER TABLE products ENABLE ROW LEVEL SECURITY;");
   });
@@ -339,5 +345,110 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
     expect(promoArch.action).toBe("archived");
     expect(promoArch.reasons).toEqual(["promotions"]);
     expect(await db`select product_id from promotion_products where product_id=${promoProdId}::uuid`).toHaveLength(1);
+  });
+
+  describe("international product quotes (isolated fixtures)", () => {
+    const fingerprint = "a".repeat(64);
+    const quoteInput = (productId: string, key = crypto.randomUUID(), email = "quote@example.invalid", variantId: string | null = null) => ({
+      checkout_key: key, customer_name: "Quote Fixture", email, phone: "5551234567", recipient_name: "Recipient Fixture", recipient_phone: "5557654321",
+      destination_country: "CA", region: "Ontario", city: "Toronto", postal_code: "M5V 2T6", street_address: "123 Example Street", address_line2: "", notes: "",
+      items: [{ id: productId, variant_id: variantId, quantity: 1 }],
+    });
+    const reviewInput = {
+      transport_cost: 20, duties_taxes: 5, brokerage_insurance: 3, duties_payer: "DDP", payment_country: "CA",
+      quote_expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), admin_notes: "Verified fixture",
+      review_checklist: { sanctions_export: true, carrier_restrictions: true, restricted_goods: true, destination_review: true },
+    };
+    async function submitQuote(data: ReturnType<typeof quoteInput>, print = fingerprint) {
+      const [row] = await db`select submit_international_quote(${db.json(data)},${print}) as result`;
+      return row?.["result"] as { id: string; reference: string; reused: boolean; merchandise_subtotal: number };
+    }
+    async function previewQuote(id: string, uid: string | null = adminId) {
+      return db.begin(async sql => {
+        if (uid) await sql`select set_config('request.jwt.claim.sub',${uid},true)`;
+        const [row] = await sql`select preview_international_quote(${id}::uuid) as result`;
+        return row?.["result"] as { available: boolean; merchandise_subtotal: number; merchandise_service_total: number };
+      });
+    }
+    async function reviewQuote(id: string, finalize: boolean, input: object = reviewInput, expected = 100) {
+      return db.begin(async sql => {
+        await sql`select set_config('request.jwt.claim.sub',${adminId},true)`;
+        const [row] = await sql`select review_international_quote(${id}::uuid,${sql.json(JSON.parse(JSON.stringify(input)))},${finalize},${expected}) as result`;
+        return row?.["result"] as { quote: { status: string; final_total: number; merchandise_service_total: number } };
+      });
+    }
+
+    it("requires an allowed country, validates authoritative snapshots, reserves no stock, and is idempotent", async () => {
+      const id = await product(5);
+      await db`update products set price=100 where id=${id}::uuid`;
+      const data = quoteInput(id);
+      await expect(submitQuote(data)).rejects.toThrow("not currently enabled");
+      await db`update international_quote_settings set allowed_countries=array['CA'] where id=true`;
+      const beforeOrders = await db`select count(*) as n from orders`;
+      const created = await submitQuote(data);
+      expect(created.reused).toBe(false);
+      expect(Number(created.merchandise_subtotal)).toBe(100);
+      expect(await stock(id)).toBe(5);
+      expect(Number(beforeOrders[0]?.["n"])).toBe(Number((await db`select count(*) as n from orders`)[0]?.["n"]));
+      expect((await submitQuote(data)).reused).toBe(true);
+      await expect(submitQuote(data, "b".repeat(64))).rejects.toThrow("different details");
+      const [item] = await db`select name,quantity,unit_price,stock_at_request from international_shipping_quote_items where quote_id=${created.id}::uuid`;
+      expect(item).toMatchObject({ name: "Local fixture", quantity: 1, stock_at_request: 5 });
+      expect(Number(item?.["unit_price"])).toBe(100);
+      expect((await previewQuote(created.id)).available).toBe(true);
+      const concurrentData = quoteInput(id, crypto.randomUUID(), "concurrent-quote@example.invalid");
+      const concurrent = await Promise.all([submitQuote(concurrentData), submitQuote(concurrentData)]);
+      expect(concurrent[0]?.id).toBe(concurrent[1]?.id);
+      expect(concurrent.filter((result) => result.reused)).toHaveLength(1);
+      expect(await db`select id from international_shipping_quotes where checkout_key=${concurrentData.checkout_key}::uuid`).toHaveLength(1);
+    });
+
+    it("finalizes exact DDP and DAP totals only after review, then locks the quote", async () => {
+      const id = await product(5);
+      await db`update products set price=100 where id=${id}::uuid`;
+      await db`update international_quote_settings set allowed_countries=array['CA'] where id=true`;
+      const ddp = await submitQuote(quoteInput(id));
+      await expect(reviewQuote(ddp.id, true, { ...reviewInput, review_checklist: { sanctions_export: true, carrier_restrictions: false, restricted_goods: true, destination_review: true } })).rejects.toThrow("Complete all");
+      const finalized = await reviewQuote(ddp.id, true);
+      expect(finalized.quote.status).toBe("quoted");
+      expect(Number(finalized.quote.merchandise_service_total)).toBe(110);
+      expect(Number(finalized.quote.final_total)).toBe(138);
+      expect(await stock(id)).toBe(5);
+      await expect(reviewQuote(ddp.id, false)).rejects.toThrow("Only draft");
+      const dap = await submitQuote(quoteInput(id));
+      const dapResult = await reviewQuote(dap.id, true, { ...reviewInput, duties_payer: "DAP", duties_taxes: 99 });
+      expect(Number(dapResult.quote.final_total)).toBe(133);
+    });
+
+    it("rejects stale prices, expired quotes, archived products, and invalid variants", async () => {
+      const id = await product(3);
+      await db`update products set price=100 where id=${id}::uuid`;
+      await db`update international_quote_settings set allowed_countries=array['CA'] where id=true`;
+      const stale = await submitQuote(quoteInput(id));
+      await expect(reviewQuote(stale.id, true, reviewInput, 99)).rejects.toThrow("prices changed");
+      await expect(reviewQuote(stale.id, true, { ...reviewInput, quote_expires_at: new Date(Date.now() - 1000).toISOString() })).rejects.toThrow("Quote expiry");
+      await configure(id, true, false, [combination("Black", null, 3)], 3);
+      const [variant] = await db`select id from product_variants where product_id=${id}::uuid`;
+      const withVariant = await submitQuote(quoteInput(id, crypto.randomUUID(), "variant-quote@example.invalid", String(variant?.["id"])));
+      await db.begin(async sql => {
+        await sql`select set_config('request.jwt.claim.sub',${adminId},true)`;
+        await sql`select archive_or_delete_product(${id}::uuid)`;
+      });
+      expect((await previewQuote(withVariant.id)).available).toBe(false);
+      await expect(reviewQuote(withVariant.id, true)).rejects.toThrow("unavailable or has insufficient stock");
+      expect(await stock(id)).toBe(3);
+    });
+
+    it("enforces RLS, admin-only review, and the durable per-email request limit", async () => {
+      const id = await product(20);
+      await db`update international_quote_settings set allowed_countries=array['CA'] where id=true`;
+      const created = await submitQuote(quoteInput(id, crypto.randomUUID(), "rls@example.invalid"));
+      await expect(db.begin(async sql => { await sql.unsafe("set local role anon"); return sql`select id from international_shipping_quotes`; })).rejects.toThrow("permission denied");
+      await expect(previewQuote(created.id, crypto.randomUUID())).rejects.toThrow("Forbidden");
+      await expect(db.begin(async sql => { await sql.unsafe("set local role anon"); await sql`select submit_international_quote(${sql.json(quoteInput(id))},${fingerprint})`; })).rejects.toThrow("permission denied");
+      for (let index = 0; index < 5; index += 1) await submitQuote(quoteInput(id, crypto.randomUUID(), "limited@example.invalid"));
+      await expect(submitQuote(quoteInput(id, crypto.randomUUID(), "limited@example.invalid"))).rejects.toThrow("Too many quote requests");
+      expect(await stock(id)).toBe(20);
+    });
   });
 });

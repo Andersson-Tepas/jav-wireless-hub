@@ -85,6 +85,48 @@
       "when": 1795878351475,
       "tag": "0011_product_archive_and_safe_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796339957472,
+      "tag": "0012_international_product_quotes",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796340022907,
+      "tag": "0013_draft_international_quote_margin",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796340199894,
+      "tag": "0014_international_quote_lifecycle_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796340255313,
+      "tag": "0015_fix_international_quote_product_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796340300095,
+      "tag": "0016_restrict_international_quote_trigger_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796340371279,
+      "tag": "0017_concurrent_international_quote_idempotency",
+      "breakpoints": true
     }
   ]
 }

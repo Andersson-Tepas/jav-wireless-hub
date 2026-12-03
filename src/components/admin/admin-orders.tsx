@@ -8,6 +8,7 @@ import { selectionLabel } from "@/lib/variants";
 import { money } from "@/lib/cart";
 import { allStatusesFor, deliveryLabels, paymentLabels, statusLabels } from "@/lib/site-data";
 import { fmt, paymentStatusLabels, useAdminOrders, useAdminRequests, useInvalidate } from "./shared";
+import { PaymentFeeEstimator, useInternationalQuoteSettings } from "./payment-fee-estimator";
 
 type OrderPatch = { status?: string; payment_status?: string; tracking_number?: string | null; carrier?: string | null; archived?: boolean };
 
@@ -23,6 +24,7 @@ function useUpdateOrder() {
 export function Orders() {
   const { data = [] } = useAdminOrders();
   const update = useUpdateOrder();
+  const { data: feeSettings } = useInternationalQuoteSettings();
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState("");
   const [showArchived, setShowArchived] = useState(false);
@@ -65,6 +67,7 @@ export function Orders() {
               </div>
             </div>
           </div>
+          {open === o.id && feeSettings && (o.payment_method === "card" || o.payment_method === "paypal") && <div className="mt-4"><PaymentFeeEstimator compact settings={feeSettings} total={Number(o.total)} paymentCountry="US" processor={o.payment_method === "card" ? "stripe" : "paypal"} /></div>}
           {open === o.id && (
             <ol className="mt-4 space-y-1 border-t border-border pt-3 text-sm">
               {[...o.order_status_history].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((h, i) => (

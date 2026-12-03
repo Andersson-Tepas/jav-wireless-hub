@@ -2,12 +2,14 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { Categories, Promotions, Requests, ServicesAdmin, Settings } from "@/components/admin/admin-misc";
 import { Customers, Orders, Payments, Tracking } from "@/components/admin/admin-orders";
 import { Inventory, Products } from "@/components/admin/admin-products";
+import { InternationalQuotes } from "@/components/admin/international-quotes";
 
 const sections: Record<string, { title: string; C: () => React.ReactNode }> = {
   productos: { title: "Products", C: Products },
   categorias: { title: "Categories", C: Categories },
   inventario: { title: "Inventory", C: Inventory },
   pedidos: { title: "Orders", C: Orders },
+  cotizaciones: { title: "International Quotes", C: InternationalQuotes },
   clientes: { title: "Customers", C: Customers },
   servicios: { title: "Services", C: ServicesAdmin },
   solicitudes: { title: "Service requests", C: Requests },
@@ -19,6 +21,7 @@ const sections: Record<string, { title: string; C: () => React.ReactNode }> = {
 // English aliases so /panel/products and /panel/requests also work.
 sections["products"] = sections["productos"]!;
 sections["requests"] = sections["solicitudes"]!;
+sections["international-quotes"] = sections["cotizaciones"]!;
 
 export const Route = createFileRoute("/_authenticated/panel/$seccion")({
   staticData: { sitemap: false },

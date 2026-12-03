@@ -1,0 +1,2 @@
+REVOKE ALL ON FUNCTION public.validate_international_quote_settings() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.validate_international_quote_expiry() FROM PUBLIC, anon, authenticated;

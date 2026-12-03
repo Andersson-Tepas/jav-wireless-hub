@@ -6,6 +6,8 @@
 - [x] Panel with sidebar: dashboard, products, categories, inventory, orders, customers, services, requests, payments, promotions, tracking, settings
 - [x] Public + admin REST API with role checks
 - [x] Order history with previous status and admin; cancel/archive instead of delete
+- [x] International product quotes: secure request, admin review, final quote emails, private fee estimator and isolated tests
 - [ ] Real Zelle email (waiting on user — editable in Panel → Settings)
 - [ ] Sending status emails (needs a sender email domain)
 - [ ] Real card/PayPal charges (needs a payment provider)
+- [ ] International quote online payment and customer acceptance link (intentionally unavailable pending a separate verified integration)

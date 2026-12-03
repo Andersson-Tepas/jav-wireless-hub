@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Boxes, ClipboardList, Cog, CreditCard, FolderTree, LogOut, Megaphone, Package, Route as RouteIcon, ShoppingBag, Users, Wrench } from "lucide-react";
+import { BarChart3, Boxes, ClipboardList, Cog, CreditCard, FolderTree, Globe2, LogOut, Megaphone, Package, Route as RouteIcon, ShoppingBag, Users, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -15,6 +15,7 @@ export const panelSections = [
   { slug: "categorias", label: "Categories", icon: FolderTree },
   { slug: "inventario", label: "Inventory", icon: Boxes },
   { slug: "pedidos", label: "Orders", icon: ShoppingBag },
+  { slug: "cotizaciones", label: "International Quotes", icon: Globe2 },
   { slug: "clientes", label: "Customers", icon: Users },
   { slug: "servicios", label: "Services", icon: Wrench },
   { slug: "solicitudes", label: "Requests", icon: ClipboardList },
