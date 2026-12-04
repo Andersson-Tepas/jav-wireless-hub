@@ -9,7 +9,7 @@ const sections: Record<string, { title: string; C: () => React.ReactNode }> = {
   categorias: { title: "Categories", C: Categories },
   inventario: { title: "Inventory", C: Inventory },
   pedidos: { title: "Orders", C: Orders },
-  cotizaciones: { title: "International Quotes", C: InternationalQuotes },
+  cotizaciones: { title: "Delivery Quotes", C: InternationalQuotes },
   clientes: { title: "Customers", C: Customers },
   servicios: { title: "Services", C: ServicesAdmin },
   solicitudes: { title: "Service requests", C: Requests },
@@ -19,9 +19,9 @@ const sections: Record<string, { title: string; C: () => React.ReactNode }> = {
   configuracion: { title: "Settings", C: Settings },
 };
 // English aliases so /panel/products and /panel/requests also work.
-sections["products"] = sections["productos"]!;
-sections["requests"] = sections["solicitudes"]!;
-sections["international-quotes"] = sections["cotizaciones"]!;
+if (sections["productos"]) sections["products"] = sections["productos"];
+if (sections["solicitudes"]) sections["requests"] = sections["solicitudes"];
+if (sections["cotizaciones"]) { sections["international-quotes"] = sections["cotizaciones"]; sections["delivery-quotes"] = sections["cotizaciones"]; }
 
 export const Route = createFileRoute("/_authenticated/panel/$seccion")({
   staticData: { sitemap: false },
@@ -33,6 +33,7 @@ export const Route = createFileRoute("/_authenticated/panel/$seccion")({
 
 function Section() {
   const { seccion } = Route.useParams();
-  const s = sections[seccion]!;
+  const s = sections[seccion];
+  if (!s) return <p>Section not found.</p>;
   return <div><h1 className="mb-6 font-display text-3xl font-bold text-primary">{s.title}</h1><s.C /></div>;
 }

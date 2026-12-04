@@ -1,3 +1,4 @@
+import { DeliveryConfirmation } from "@/components/delivery-confirmation";
 import { createFileRoute } from "@tanstack/react-router";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { useServerFn } from "@tanstack/react-start";
@@ -91,14 +92,15 @@ function TrackingPage() {
     refetchOnWindowFocus: true,
 
     queryFn: async () => {
+      if (!query) return { kind: "none" as const, r: { found: false as const } };
       try {
         return isService
           ? {
               kind: "service" as const,
               r: await lookupSr({
                 data: {
-                  reference: query!.n,
-                  contact: query!.c,
+                  reference: query.n,
+                  contact: query.c,
                 },
               }),
             }
@@ -106,8 +108,8 @@ function TrackingPage() {
               kind: "order" as const,
               r: await lookup({
                 data: {
-                  order_number: query!.n,
-                  contact: query!.c,
+                  order_number: query.n,
+                  contact: query.c,
                 },
               }),
             };
@@ -273,6 +275,7 @@ function TrackingPage() {
                       </p>
                     )}
 
+                    <DeliveryConfirmation name={order.customer_name} order={order.order_number} delivery={order.delivery_method} verified={order.provider_payment_verified && order.payment_status === "confirmed"} />
                     <ol
                       className={`mt-6 space-y-0 ${
                         order.status === "cancelled" ? "hidden" : ""
@@ -332,7 +335,7 @@ function TrackingPage() {
 
                               {at(s) && state !== "todo" && (
                                 <p className="text-xs text-muted-foreground">
-                                  {fmt(at(s)!)}
+                                  {fmt(at(s) ?? "")}
                                 </p>
                               )}
                             </div>

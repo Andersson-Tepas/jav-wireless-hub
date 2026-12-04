@@ -1,3 +1,4 @@
+import { commonRetailPrice, pricingSchema } from "./commercial-pricing";
 import { z } from "zod";
 import { effectiveVariantPrice, hasVariants, selectionLabel } from "./variants";
 const atomicOrderResult = z.object({
@@ -39,6 +40,7 @@ const matchesContact = (email: string, phone: string, contact: string) => {
 };
 
 export async function createOrderCore(data: OrderInput) {
+  if (data.delivery_method === "shipping") throw new Error("Delivery requires a quote before payment. Choose pickup or request a delivery quote.");
   const { data: result, error } = await supabaseAdmin.rpc("create_order_atomic", { _input: data });
   if (error || !result) throw new Error(error?.message ?? "Could not create the order");
   const parsed = atomicOrderResult.parse(result);
@@ -56,9 +58,7 @@ export async function createOrderCore(data: OrderInput) {
     {
       label: "Delivery",
       value:
-        data.delivery_method === "shipping"
-          ? `Shipping — ${data.address ?? ""}`
-          : "In-store pickup",
+        "In-store pickup",
     },
     { label: "Payment method", value: data.payment_method },
     ...(isZelle && data.payment_reference
@@ -150,6 +150,9 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (pErr || variantsRes.error) throw new Error("Could not verify current cart prices");
+  const { data: pricingRaw, error: pricingError } = await supabaseAdmin.rpc("public_commercial_pricing");
+  if (pricingError) throw new Error("Could not verify retail pricing");
+  const pricing = pricingSchema.parse(pricingRaw);
   const pMap = new Map((products ?? []).map((p) => [p.id, p]));
   const vMap = new Map((variantsRes.data ?? []).map((v) => [v.id, v]));
 
@@ -167,7 +170,7 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
         id: p.id,
         variant_id: v.id,
         available: v.stock > 0,
-        price: effectiveVariantPrice(p.price, v),
+        price: commonRetailPrice(effectiveVariantPrice(p.price, v), pricing),
         stock: v.stock,
         image: v.image || p.image,
         color_snapshot: v.color_name,
@@ -181,7 +184,7 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
       id: p.id,
       variant_id: null,
       available: p.stock > 0,
-      price: Number(p.price),
+      price: commonRetailPrice(Number(p.price), pricing),
       stock: p.stock,
       image: p.image,
       color_snapshot: null,
@@ -228,6 +231,8 @@ export async function lookupOrderCore(orderNumber: string, contact: string) {
       tracking_number: order.tracking_number,
       carrier: order.carrier,
       customer_name: order.customer_name,
+      provider_payment_verified: order.provider_payment_verified,
+      payment_status: order.payment_status,
     },
     items: (items ?? []).map((i) => ({ ...i, price: Number(i.price) })),
     history: history ?? [],

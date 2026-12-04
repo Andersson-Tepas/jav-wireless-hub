@@ -16,12 +16,12 @@ export const cents = (value: number) => Math.round((value + Number.EPSILON) * 10
 export const dollars = (value: number) => value / 100;
 
 export function estimateProcessorFee(total: number, rate: ProcessorRate): number {
-  if (!Number.isFinite(total) || total < 0 || rate.percent < 0 || rate.percent >= 1 || rate.fixed < 0) throw new Error("Invalid fee estimate input");
+  if (!Number.isFinite(total) || total < 0 || !Number.isFinite(rate.percent) || !Number.isFinite(rate.fixed) || rate.percent < 0 || rate.percent >= 1 || rate.fixed < 0) throw new Error("Invalid fee estimate input");
   return dollars(Math.round(cents(total) * rate.percent) + cents(rate.fixed));
 }
 
 export function grossUpTarget(target: number, rate: ProcessorRate): number {
-  if (!Number.isFinite(target) || target < 0 || rate.percent < 0 || rate.percent >= 1 || rate.fixed < 0) throw new Error("Invalid gross-up input");
+  if (!Number.isFinite(target) || target < 0 || !Number.isFinite(rate.percent) || !Number.isFinite(rate.fixed) || rate.percent < 0 || rate.percent >= 1 || rate.fixed < 0) throw new Error("Invalid gross-up input");
   let charge = Math.ceil((cents(target) + cents(rate.fixed)) / (1 - rate.percent));
   while (charge - cents(estimateProcessorFee(dollars(charge), rate)) < cents(target)) charge += 1;
   return dollars(charge);

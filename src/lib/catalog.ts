@@ -1,3 +1,4 @@
+import { readCommercialPricing, commonRetailPrice } from "./commercial-pricing";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -28,7 +29,8 @@ export const productsQuery = queryOptions({
   queryFn: async () => {
     const { data, error } = await supabase.from("products").select("*").eq("active", true).is("archived_at", null).order("created_at", { ascending: false });
     if (error) throw error;
-    return data.map(localizeProduct);
+    const pricing = await readCommercialPricing();
+    return data.map(p => localizeProduct({ ...p, price: commonRetailPrice(Number(p.price), pricing), old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price), pricing) }));
   },
 });
 

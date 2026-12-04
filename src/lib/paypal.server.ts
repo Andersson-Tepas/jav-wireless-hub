@@ -143,6 +143,7 @@ type Capture = {
         id: string;
         status: string;
         custom_id?: string;
+        seller_receivable_breakdown?: { paypal_fee?: { value: string; currency_code: string } };
         amount: {
           value: string;
           currency_code: string;
@@ -184,5 +185,6 @@ export async function captureAndVerify(paypalOrderId: string) {
       "",
     value: Number(cap.amount.value),
     currency: cap.amount.currency_code,
+    actualFee: cap.seller_receivable_breakdown?.paypal_fee?.currency_code === "USD" ? Number(cap.seller_receivable_breakdown.paypal_fee.value) : null,
   };
 }

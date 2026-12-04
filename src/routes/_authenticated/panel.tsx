@@ -15,7 +15,7 @@ export const panelSections = [
   { slug: "categorias", label: "Categories", icon: FolderTree },
   { slug: "inventario", label: "Inventory", icon: Boxes },
   { slug: "pedidos", label: "Orders", icon: ShoppingBag },
-  { slug: "cotizaciones", label: "International Quotes", icon: Globe2 },
+  { slug: "cotizaciones", label: "Delivery Quotes", icon: Globe2 },
   { slug: "clientes", label: "Customers", icon: Users },
   { slug: "servicios", label: "Services", icon: Wrench },
   { slug: "solicitudes", label: "Requests", icon: ClipboardList },

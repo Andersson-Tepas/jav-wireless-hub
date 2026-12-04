@@ -127,6 +127,27 @@
       "when": 1796340371279,
       "tag": "0017_concurrent_international_quote_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796342836435,
+      "tag": "0018_delivery_quote_scope_and_common_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796343093335,
+      "tag": "0019_delivery_review_and_verified_payment_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796343427920,
+      "tag": "0020_protect_provider_proof_on_order_insert",
+      "breakpoints": true
     }
   ]
 }

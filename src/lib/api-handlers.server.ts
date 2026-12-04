@@ -1,3 +1,4 @@
+import { commonRetailPrice, pricingSchema } from "./commercial-pricing";
 import { ApiError, handle, ok, publicClient, readJson, requireAdmin } from "./api.server";
 import { lookupSchema, orderSchema, serviceSchema } from "./commerce.schemas";
 import { createOrderCore, createServiceRequestCore, lookupOrderCore } from "./commerce.server";
@@ -13,12 +14,15 @@ export const listProducts = handle(async ({ request }: Ctx) => {
   let q = publicClient().from("products").select("*, product_variants(*)").eq("active", true).is("archived_at", null).order("created_at", { ascending: false });
   const cat = u.searchParams.get("category"); if (cat) q = q.eq("category_id", cat);
   const search = u.searchParams.get("q"); if (search) q = q.ilike("name", `%${search.replace(/[%_,()]/g, "")}%`);
-  return ok(must(await q));
+  const rows = must(await q.limit(1000));
+  const pricing = pricingSchema.parse(must(await publicClient().rpc("public_commercial_pricing")));
+  return ok((rows ?? []).map(p => ({ ...p, price: commonRetailPrice(Number(p.price), pricing), old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price),pricing), product_variants: p.product_variants.map(v => ({ ...v, price_override: v.price_override === null ? null : commonRetailPrice(Number(v.price_override),pricing) })) })));
 });
 export const getProduct = handle(async ({ params }: Ctx) => {
   const p = must(await publicClient().from("products").select("*, product_variants(*)").eq("id", params["id"]!).eq("active", true).is("archived_at", null).maybeSingle());
   if (!p) throw new ApiError(404, "Product not found");
-  return ok(p);
+  const pricing = pricingSchema.parse(must(await publicClient().rpc("public_commercial_pricing")));
+  return ok({ ...p, price: commonRetailPrice(Number(p.price), pricing), old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price),pricing), product_variants: p.product_variants.map(v => ({ ...v, price_override: v.price_override === null ? null : commonRetailPrice(Number(v.price_override),pricing) })) });
 });
 export const listCategories = handle(async (_c: Ctx) => ok(must(await publicClient().from("categories").select("id,name,sort").eq("active", true).order("sort"))));
 export const listServices = handle(async (_c: Ctx) => ok(must(await publicClient().from("services").select("*").eq("active", true).order("sort"))));

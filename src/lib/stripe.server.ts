@@ -182,3 +182,17 @@ export function safeOrigin(origin: string) {
 
   return url.origin;
 }
+// Best-effort actual settled fee, not an estimate. Missing permissions/settlement leave it unavailable.
+export async function readStripeSettlementFee(paymentIntent: string) {
+  const key = process.env["STRIPE_SECRET_KEY"]?.trim();
+  if(!key || !/^pi_[A-Za-z0-9]+$/.test(paymentIntent)) return null;
+  try {
+    const res = await fetch(`https://api.stripe.com/v1/payment_intents/${encodeURIComponent(paymentIntent)}?expand[]=latest_charge.balance_transaction`, { headers: { Authorization: `Bearer ${key}` } });
+    if(!res.ok) return null;
+    const data = await res.json() as { latest_charge?: { balance_transaction?: { fee?: number; currency?: string } } };
+    const fee = data.latest_charge?.balance_transaction;
+    if(typeof fee?.fee !== 'number' || !fee.currency) return null;
+    // This app stores actual fee numerics only for verified USD settlement.
+    return fee.currency === 'usd' ? { fee: fee.fee / 100, currency: 'USD' } : null;
+  } catch { return null; }
+}

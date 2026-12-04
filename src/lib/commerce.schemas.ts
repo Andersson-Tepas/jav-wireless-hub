@@ -29,6 +29,7 @@ export const orderSchema = z
       .min(1)
       .max(50),
   })
+  .refine(d => d.delivery_method === "pickup", { message: "Delivery requires an approved quote before payment", path: ["delivery_method"] })
   .refine(
     (d) =>
       d.delivery_method !== "shipping" ||

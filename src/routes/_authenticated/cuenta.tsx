@@ -1,3 +1,4 @@
+import { AccountPreferences } from "@/components/account-preferences";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -21,6 +22,7 @@ function AccountPage() {
           <div><h1 className="font-display text-2xl font-bold text-primary">{name}</h1><p className="text-sm text-muted-foreground">{user.email}</p></div>
         </div>
         <p className="mt-6 text-sm text-muted-foreground">Customer since {new Date(user.created_at).toLocaleDateString("en-US")}</p>
+        <AccountPreferences metadata={user.user_metadata} />
         <div className="mt-6 flex flex-wrap gap-2">
           <Link to="/mis-pedidos" className={buttonVariants()}>My orders</Link>
           <Link to="/seguimiento" className={buttonVariants({ variant: "outline" })}>Tracking</Link>

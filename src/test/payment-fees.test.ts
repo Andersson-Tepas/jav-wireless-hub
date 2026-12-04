@@ -43,7 +43,7 @@ describe("private processor fee estimates", () => {
 describe("checkout destination boundaries", () => {
   const domestic = { customer_name: "Jane Doe", email: "jane@example.com", phone: "5551234567", delivery_method: "shipping", destination_country: "US", address: "123 Main Street, Miami, FL 33101", payment_method: "card", items: [{ id: crypto.randomUUID(), quantity: 1 }] };
   it("keeps domestic shipping explicitly US-only", () => {
-    expect(orderSchema.safeParse(domestic).success).toBe(true);
+    expect(orderSchema.safeParse(domestic).success).toBe(false);
     expect(orderSchema.safeParse({ ...domestic, destination_country: "CA" }).success).toBe(false);
     expect(orderSchema.safeParse({ ...domestic, destination_country: undefined }).success).toBe(false);
   });

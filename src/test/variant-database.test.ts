@@ -45,6 +45,9 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
     await db.unsafe(await readFile("drizzle/migrations/0015_fix_international_quote_product_lock.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0016_restrict_international_quote_trigger_functions.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0017_concurrent_international_quote_idempotency.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0018_delivery_quote_scope_and_common_pricing.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0019_delivery_review_and_verified_payment_guards.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0020_protect_provider_proof_on_order_insert.sql", "utf8"));
     await db`insert into user_roles(user_id,role) values(${adminId}::uuid,'admin')`;
     await db.unsafe("GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role; GRANT SELECT ON products TO anon,authenticated; ALTER TABLE products ENABLE ROW LEVEL SECURITY;");
   });
@@ -373,6 +376,7 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
     async function reviewQuote(id: string, finalize: boolean, input: object = reviewInput, expected = 100) {
       return db.begin(async sql => {
         await sql`select set_config('request.jwt.claim.sub',${adminId},true)`;
+        await sql`select save_delivery_quote_details(${id}::uuid,${sql.json({ measured_package:{weight:2,weight_unit:'lb',length:10,width:8,height:5,dimension_unit:'in',billable_weight:3},carrier:'Fixture carrier',carrier_service:'Ground',tracking_number:'',insurance_cost:0,sales_tax:0,complete_price_reviewed:true })})`;
         const [row] = await sql`select review_international_quote(${id}::uuid,${sql.json(JSON.parse(JSON.stringify(input)))},${finalize},${expected}) as result`;
         return row?.["result"] as { quote: { status: string; final_total: number; merchandise_service_total: number } };
       });
@@ -411,13 +415,13 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
       await expect(reviewQuote(ddp.id, true, { ...reviewInput, review_checklist: { sanctions_export: true, carrier_restrictions: false, restricted_goods: true, destination_review: true } })).rejects.toThrow("Complete all");
       const finalized = await reviewQuote(ddp.id, true);
       expect(finalized.quote.status).toBe("quoted");
-      expect(Number(finalized.quote.merchandise_service_total)).toBe(110);
-      expect(Number(finalized.quote.final_total)).toBe(138);
+      expect(Number(finalized.quote.merchandise_service_total)).toBe(120);
+      expect(Number(finalized.quote.final_total)).toBe(156.29);
       expect(await stock(id)).toBe(5);
       await expect(reviewQuote(ddp.id, false)).rejects.toThrow("Only draft");
       const dap = await submitQuote(quoteInput(id));
       const dapResult = await reviewQuote(dap.id, true, { ...reviewInput, duties_payer: "DAP", duties_taxes: 99 });
-      expect(Number(dapResult.quote.final_total)).toBe(133);
+      expect(Number(dapResult.quote.final_total)).toBe(151.03);
     });
 
     it("rejects stale prices, expired quotes, archived products, and invalid variants", async () => {
@@ -449,6 +453,64 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
       for (let index = 0; index < 5; index += 1) await submitQuote(quoteInput(id, crypto.randomUUID(), "limited@example.invalid"));
       await expect(submitQuote(quoteInput(id, crypto.randomUUID(), "limited@example.invalid"))).rejects.toThrow("Too many quote requests");
       expect(await stock(id)).toBe(20);
+    });
+
+    it("creates domestic quotes with zero markup and no stock reservation or country auto-enablement", async()=>{
+      const id=await product(8); await db`update products set price=100 where id=${id}::uuid`;
+      await db`update international_quote_settings set allowed_countries='{}',domestic_common_pricing_enabled=false where id=true`;
+      const q=await submitQuote({...quoteInput(id,crypto.randomUUID(),"domestic@example.invalid"),quote_scope:"domestic",destination_country:"US"} as ReturnType<typeof quoteInput>);
+      const [row]=await db`select quote_scope,margin_percent from international_shipping_quotes where id=${q.id}::uuid`;
+      expect(row?.["quote_scope"]).toBe("domestic"); expect(Number(row?.["margin_percent"])).toBe(0); expect(await stock(id)).toBe(8);
+      expect(Number((await previewQuote(q.id)).merchandise_service_total)).toBe(100);
+      const done=await reviewQuote(q.id,true,{...reviewInput,duties_payer:"DDP",duties_taxes:0},100);
+      expect(Number(done.quote.final_total)).toBe(123);
+      await expect(submitQuote({...quoteInput(id),quote_scope:"domestic"} as ReturnType<typeof quoteInput>)).rejects.toThrow("not currently enabled");
+      await expect(order({...input([{id,quantity:1}]),delivery_method:"shipping",destination_country:"US",address:"123 Example Street"} as never)).rejects.toThrow("Delivery requires an approved quote");
+    });
+    it("keeps default overhead off, applies one common retail price when enabled and preserves base prices/old snapshots",async()=>{
+      const id=await product(10); await db`update products set price=100 where id=${id}::uuid`;
+      const old=await order(input([{id,quantity:1}])); expect(Number(old.order.total)).toBe(100);
+      await db`update international_quote_settings set domestic_common_pricing_enabled=true where id=true`;
+      const newOrder=await order(input([{id,quantity:1}])); expect(Number(newOrder.order.total)).toBe(104.13);
+      const paypal=await order({...input([{id,quantity:1}]),payment_method:"paypal"} as never);expect(Number(paypal.order.total)).toBe(104.13);
+      const zelle=await order({...input([{id,quantity:1}]),payment_method:"zelle",payment_reference:"fixture-reference-only"} as never);expect(Number(zelle.order.total)).toBe(104.13);
+      const [productRow]=await db`select price from products where id=${id}::uuid`; expect(Number(productRow?.["price"])).toBe(100);
+      const [oldRow]=await db`select total from orders where id=${old.order.id}::uuid`; expect(Number(oldRow?.["total"])).toBe(100);
+      const [preview]=await db`select common_price_preview(500,false) as p`; expect(Number(preview?.["p"])).toBe(518.59);
+      await db`update international_quote_settings set domestic_common_pricing_enabled=false where id=true`;
+    });
+    it("verifies provider amount/currency once without re-deducting stock and denies client proof forgery",async()=>{
+      const id=await product(3); const created=await order(input([{id,quantity:1}]));
+      await expect(db`select verify_provider_order_payment(${created.order.id}::uuid,'card','pi_fixture',2499,'USD')`).rejects.toThrow("mismatch");
+      await expect(db`select verify_provider_order_payment(${created.order.id}::uuid,'card','pi_fixture',2500,'EUR')`).rejects.toThrow("mismatch");
+      await expect(db.begin(async sql=>{await sql`set local role authenticated`;return sql`select verify_provider_order_payment(${created.order.id}::uuid,'card','pi_fixture',2500,'USD')`;})).rejects.toThrow("permission denied");
+      await db`select verify_provider_order_payment(${created.order.id}::uuid,'card','pi_fixture',2500,'USD',1.03)`;
+      await db`select verify_provider_order_payment(${created.order.id}::uuid,'card','pi_fixture',2500,'USD',1.03)`;
+      expect(await stock(id)).toBe(2);
+      const [row]=await db`select provider_payment_verified,payment_status,provider_actual_fee from orders where id=${created.order.id}::uuid`;
+      expect(row?.["provider_payment_verified"]).toBe(true);expect(row?.["payment_status"]).toBe("confirmed");expect(Number(row?.["provider_actual_fee"])).toBe(1.03);
+    });
+
+    it("sets the markup default to 20 and only replaces the current 10 setting, leaving finalized quotes unchanged",async()=>{
+      const [cfg]=await db`select margin_percent from international_quote_settings where id=true`;expect(Number(cfg?.["margin_percent"])).toBe(20);
+      const [defaultRow]=await db`select column_default from information_schema.columns where table_schema='public' and table_name='international_quote_settings' and column_name='margin_percent'`;expect(defaultRow?.["column_default"]).toBe('20');
+      const prefix=(await readFile("drizzle/migrations/0018_delivery_quote_scope_and_common_pricing.sql","utf8")).split("ALTER TABLE public.international_quote_settings ADD COLUMN")[0];
+      if(!prefix) throw new Error("Missing migration prefix");
+      const before=await db`select id,final_total,margin_percent from international_shipping_quotes where status='quoted' order by id`;
+      await db`update international_quote_settings set margin_percent=35 where id=true`;await db.unsafe(prefix);
+      expect(Number((await db`select margin_percent from international_quote_settings where id=true`)[0]?.["margin_percent"])).toBe(35);
+      await db`update international_quote_settings set margin_percent=10 where id=true`;await db.unsafe(prefix);
+      expect(Number((await db`select margin_percent from international_quote_settings where id=true`)[0]?.["margin_percent"])).toBe(20);
+      const after=await db`select id,final_total,margin_percent from international_shipping_quotes where status='quoted' order by id`;expect(after).toEqual(before);
+    });
+    it("blocks forged provider proof on authenticated writes and missing delivery review details",async()=>{
+      const id=await product(3);const o=await order(input([{id,quantity:1}]));
+      await expect(db.begin(async sql=>{await sql`grant select,update on orders to authenticated`;await sql`set local role authenticated`;await sql`update orders set provider_payment_verified=true where id=${o.order.id}::uuid`;})).rejects.toThrow("server-only");
+      await expect(db.begin(async sql=>{await sql`grant insert on orders to authenticated`;await sql`set local role authenticated`;await sql`insert into orders(order_number,customer_name,email,phone,provider_payment_verified) values('FORGED-TEST','Fixture','fixture@example.invalid','5551234567',true)`;})).rejects.toThrow("server-only");
+      await db`update international_quote_settings set allowed_countries=array['CA'] where id=true`;
+      const q=await submitQuote(quoteInput(id,crypto.randomUUID(),"missing-review@example.invalid"));
+      await expect(db.begin(async sql=>{await sql`select set_config('request.jwt.claim.sub',${adminId},true)`;await sql`select review_international_quote(${q.id}::uuid,${sql.json(reviewInput)},true,25)`;})).rejects.toThrow("complete customer price");
+      await expect(db.begin(async sql=>{await sql`select set_config('request.jwt.claim.sub',${crypto.randomUUID()},true)`;await sql`select save_delivery_quote_details(${q.id}::uuid,'{}'::jsonb)`;})).rejects.toThrow("Forbidden");
     });
   });
 });

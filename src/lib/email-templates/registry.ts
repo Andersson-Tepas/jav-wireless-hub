@@ -1,3 +1,4 @@
+import { template as verifiedOrderPayment } from './verified-order-payment'
 import { template as formSubmission } from './form-submission'
 import { template as internationalQuoteConfirmation } from './international-quote-confirmation'
 import { template as internationalQuoteReady } from './international-quote-ready'
@@ -22,6 +23,7 @@ export interface TemplateEntry {
  */
 export const TEMPLATES: Record<string, TemplateEntry> = {
   'form-submission': formSubmission,
+  'verified-order-payment': verifiedOrderPayment,
   'international-quote-confirmation': internationalQuoteConfirmation,
   'international-quote-ready': internationalQuoteReady,
 }

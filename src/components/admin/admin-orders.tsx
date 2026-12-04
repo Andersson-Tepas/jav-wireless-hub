@@ -67,7 +67,8 @@ export function Orders() {
               </div>
             </div>
           </div>
-          {open === o.id && feeSettings && (o.payment_method === "card" || o.payment_method === "paypal") && <div className="mt-4"><PaymentFeeEstimator compact settings={feeSettings} total={Number(o.total)} paymentCountry="US" processor={o.payment_method === "card" ? "stripe" : "paypal"} /></div>}
+          {open === o.id && feeSettings && (o.payment_method === "card" || o.payment_method === "paypal") && <div className="mt-4"><PaymentFeeEstimator compact settings={feeSettings} total={Number(o.total)} paymentCountry="" processor={o.payment_method === "card" ? "stripe" : "paypal"} /></div>}
+          {open === o.id && <p className="mt-3 text-xs text-muted-foreground">Actual provider fee: {o.provider_actual_fee === null ? "Unavailable — not settled or not supplied by provider" : `${money(Number(o.provider_actual_fee))} ${o.provider_fee_currency ?? ""}`} · Actual net: {o.provider_actual_fee !== null && o.provider_fee_currency === "USD" ? money(Number(o.total) - Number(o.provider_actual_fee)) : "Unavailable"}</p>}
           {open === o.id && (
             <ol className="mt-4 space-y-1 border-t border-border pt-3 text-sm">
               {[...o.order_status_history].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((h, i) => (

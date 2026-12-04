@@ -8,7 +8,7 @@ import { selectionLabel } from "./variants";
 
 const submissionResult = z.object({ id: z.string().uuid(), reference: z.string(), status: z.string(), reused: z.boolean(), merchandise_subtotal: z.coerce.number() });
 const reviewResult = z.object({
-  quote: z.object({ id: z.string().uuid(), reference: z.string(), customer_name: z.string(), email: z.string(), status: z.string(), merchandise_service_total: z.coerce.number().nullable(), transport_cost: z.coerce.number().nullable(), duties_taxes: z.coerce.number().nullable(), brokerage_insurance: z.coerce.number().nullable(), duties_payer: z.string().nullable(), final_total: z.coerce.number().nullable(), quote_expires_at: z.string().nullable() }),
+  quote: z.object({ id: z.string().uuid(), reference: z.string(), customer_name: z.string(), email: z.string(), status: z.string(), quote_scope: z.string(), merchandise_service_total: z.coerce.number().nullable(), transport_cost: z.coerce.number().nullable(), duties_taxes: z.coerce.number().nullable(), brokerage_insurance: z.coerce.number().nullable(), duties_payer: z.string().nullable(), final_total: z.coerce.number().nullable(), quote_expires_at: z.string().nullable() }),
   items: z.array(z.object({ name: z.string(), quantity: z.number(), color_snapshot: z.string().nullable(), storage_snapshot: z.string().nullable() })),
 });
 type AuthContext = { supabase: SupabaseClient<Database>; userId: string };
@@ -35,7 +35,7 @@ export async function submitInternationalQuoteCore(data: InternationalQuoteInput
     const summary = itemText(items ?? []);
     const { sendTemplateEmail } = await import("./email-templates/send-email");
     try {
-      await sendTemplateEmail("form-submission", "javwireless5@gmail.com", { templateData: { formName: "International product quote", reference: result.reference, fields: [
+      await sendTemplateEmail("form-submission", "javwireless5@gmail.com", { templateData: { formName: data.quote_scope === "domestic" ? "U.S. delivery quote" : "International product quote", reference: result.reference, fields: [
         { label: "Customer", value: `${data.customer_name} | ${data.email} | ${data.phone}` },
         { label: "Recipient", value: `${data.recipient_name} | ${data.recipient_phone}` },
         { label: "Destination", value: `${data.street_address}, ${data.address_line2 ?? ""}, ${data.city}, ${data.region} ${data.postal_code}, ${data.destination_country}` },
@@ -67,7 +67,7 @@ export async function reviewInternationalQuoteCore(context: AuthContext, quoteId
     try {
       const { sendTemplateEmail } = await import("./email-templates/send-email");
       await sendTemplateEmail("international-quote-ready", result.quote.email, { templateData: {
-        name: result.quote.customer_name, reference: result.quote.reference, items: itemText(result.items),
+        name: result.quote.customer_name, reference: result.quote.reference, items: itemText(result.items), scope: result.quote.quote_scope,
         merchandiseService: `$${Number(result.quote.merchandise_service_total).toFixed(2)}`,
         transport: `$${Number(result.quote.transport_cost).toFixed(2)}`,
         duties: result.quote.duties_taxes === null ? "" : `$${Number(result.quote.duties_taxes).toFixed(2)}`,

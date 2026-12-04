@@ -94,6 +94,7 @@ export type Database = {
           allowed_countries: string[]
           conservative_fixed: number
           conservative_rate: number
+          domestic_common_pricing_enabled: boolean
           id: boolean
           margin_percent: number
           paypal_domestic_fixed: number
@@ -102,6 +103,7 @@ export type Database = {
           paypal_international_rate: number
           stripe_domestic_fixed: number
           stripe_domestic_rate: number
+          stripe_fx_rate: number
           stripe_international_fixed: number
           stripe_international_rate: number
           updated_at: string
@@ -111,6 +113,7 @@ export type Database = {
           allowed_countries?: string[]
           conservative_fixed?: number
           conservative_rate?: number
+          domestic_common_pricing_enabled?: boolean
           id?: boolean
           margin_percent?: number
           paypal_domestic_fixed?: number
@@ -119,6 +122,7 @@ export type Database = {
           paypal_international_rate?: number
           stripe_domestic_fixed?: number
           stripe_domestic_rate?: number
+          stripe_fx_rate?: number
           stripe_international_fixed?: number
           stripe_international_rate?: number
           updated_at?: string
@@ -127,6 +131,7 @@ export type Database = {
           allowed_countries?: string[]
           conservative_fixed?: number
           conservative_rate?: number
+          domestic_common_pricing_enabled?: boolean
           id?: boolean
           margin_percent?: number
           paypal_domestic_fixed?: number
@@ -135,6 +140,7 @@ export type Database = {
           paypal_international_rate?: number
           stripe_domestic_fixed?: number
           stripe_domestic_rate?: number
+          stripe_fx_rate?: number
           stripe_international_fixed?: number
           stripe_international_rate?: number
           updated_at?: string
@@ -214,12 +220,16 @@ export type Database = {
           address_line2: string | null
           admin_notes: string | null
           brokerage_insurance: number | null
+          carrier: string | null
+          carrier_service: string | null
           checkout_fingerprint: string
           checkout_key: string
           city: string
+          complete_price_reviewed: boolean
           created_at: string
           currency: string
           customer_name: string
+          customer_package: Json | null
           destination_country: string
           duties_payer: string | null
           duties_taxes: number | null
@@ -228,7 +238,9 @@ export type Database = {
           finalized_at: string | null
           fulfillment_margin: number | null
           id: string
+          insurance_cost: number | null
           margin_percent: number
+          measured_package: Json | null
           merchandise_service_total: number | null
           merchandise_subtotal: number
           notes: string | null
@@ -236,13 +248,16 @@ export type Database = {
           phone: string
           postal_code: string
           quote_expires_at: string | null
+          quote_scope: string
           recipient_name: string
           recipient_phone: string
           reference: string
           region: string
           review_checklist: NonNullable<Json>
+          sales_tax: number | null
           status: string
           street_address: string
+          tracking_number: string | null
           transport_cost: number | null
           updated_at: string
         }
@@ -251,12 +266,16 @@ export type Database = {
           address_line2?: string | null
           admin_notes?: string | null
           brokerage_insurance?: number | null
+          carrier?: string | null
+          carrier_service?: string | null
           checkout_fingerprint: string
           checkout_key: string
           city: string
+          complete_price_reviewed?: boolean
           created_at?: string
           currency?: string
           customer_name: string
+          customer_package?: Json | null
           destination_country: string
           duties_payer?: string | null
           duties_taxes?: number | null
@@ -265,7 +284,9 @@ export type Database = {
           finalized_at?: string | null
           fulfillment_margin?: number | null
           id?: string
+          insurance_cost?: number | null
           margin_percent: number
+          measured_package?: Json | null
           merchandise_service_total?: number | null
           merchandise_subtotal: number
           notes?: string | null
@@ -273,13 +294,16 @@ export type Database = {
           phone: string
           postal_code: string
           quote_expires_at?: string | null
+          quote_scope?: string
           recipient_name: string
           recipient_phone: string
           reference?: string
           region: string
           review_checklist?: NonNullable<Json>
+          sales_tax?: number | null
           status?: string
           street_address: string
+          tracking_number?: string | null
           transport_cost?: number | null
           updated_at?: string
         }
@@ -287,12 +311,16 @@ export type Database = {
           address_line2?: string | null
           admin_notes?: string | null
           brokerage_insurance?: number | null
+          carrier?: string | null
+          carrier_service?: string | null
           checkout_fingerprint?: string
           checkout_key?: string
           city?: string
+          complete_price_reviewed?: boolean
           created_at?: string
           currency?: string
           customer_name?: string
+          customer_package?: Json | null
           destination_country?: string
           duties_payer?: string | null
           duties_taxes?: number | null
@@ -301,7 +329,9 @@ export type Database = {
           finalized_at?: string | null
           fulfillment_margin?: number | null
           id?: string
+          insurance_cost?: number | null
           margin_percent?: number
+          measured_package?: Json | null
           merchandise_service_total?: number | null
           merchandise_subtotal?: number
           notes?: string | null
@@ -309,13 +339,16 @@ export type Database = {
           phone?: string
           postal_code?: string
           quote_expires_at?: string | null
+          quote_scope?: string
           recipient_name?: string
           recipient_phone?: string
           reference?: string
           region?: string
           review_checklist?: NonNullable<Json>
+          sales_tax?: number | null
           status?: string
           street_address?: string
+          tracking_number?: string | null
           transport_cost?: number | null
           updated_at?: string
         }
@@ -533,10 +566,15 @@ export type Database = {
           id: string
           notes: string | null
           order_number: string
+          paid_email_sent_at: string | null
           payment_method: string
           payment_reference: string | null
           payment_status: string
           phone: string
+          provider_actual_fee: number | null
+          provider_currency: string | null
+          provider_fee_currency: string | null
+          provider_payment_verified: boolean
           status: string
           subtotal: number
           total: number
@@ -557,10 +595,15 @@ export type Database = {
           id?: string
           notes?: string | null
           order_number?: string
+          paid_email_sent_at?: string | null
           payment_method: string
           payment_reference?: string | null
           payment_status?: string
           phone: string
+          provider_actual_fee?: number | null
+          provider_currency?: string | null
+          provider_fee_currency?: string | null
+          provider_payment_verified?: boolean
           status?: string
           subtotal?: number
           total?: number
@@ -580,10 +623,15 @@ export type Database = {
           id?: string
           notes?: string | null
           order_number?: string
+          paid_email_sent_at?: string | null
           payment_method?: string
           payment_reference?: string | null
           payment_status?: string
           phone?: string
+          provider_actual_fee?: number | null
+          provider_currency?: string | null
+          provider_fee_currency?: string | null
+          provider_payment_verified?: boolean
           status?: string
           subtotal?: number
           total?: number
@@ -955,6 +1003,11 @@ export type Database = {
         Args: { _product_id: string }
         Returns: Json
       }
+      commercial_unit_price: { Args: { _base: number }; Returns: number }
+      common_price_preview: {
+        Args: { _international?: boolean; _target: number }
+        Returns: number
+      }
       configure_initial_product_variants: {
         Args: {
           _color: boolean
@@ -988,6 +1041,10 @@ export type Database = {
         Args: { _quote_id: string }
         Returns: Json
       }
+      public_commercial_pricing: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       restore_archived_product: { Args: { _product_id: string }; Returns: Json }
       review_international_quote: {
         Args: {
@@ -997,6 +1054,10 @@ export type Database = {
           _quote_id: string
         }
         Returns: Json
+      }
+      save_delivery_quote_details: {
+        Args: { _details: Json; _quote_id: string }
+        Returns: undefined
       }
       status_label: { Args: { s: string }; Returns: string }
       submit_international_quote: {
@@ -1014,6 +1075,17 @@ export type Database = {
           _updates: Json
         }
         Returns: undefined
+      }
+      verify_provider_order_payment: {
+        Args: {
+          _amount_minor: number
+          _currency: string
+          _fee?: number
+          _method: string
+          _order_id: string
+          _reference: string
+        }
+        Returns: boolean
       }
     }
     Enums: {

@@ -11,3 +11,10 @@
 - [ ] Sending status emails (needs a sender email domain)
 - [ ] Real card/PayPal charges (needs a payment provider)
 - [ ] International quote online payment and customer acceptance link (intentionally unavailable pending a separate verified integration)
+
+- [x] Delivery follow-up: 20% international markup, domestic quotes, package review and consolidated disclosures
+- [x] Common pricing preview/toggle, currency preferences and verified-paid bilingual confirmations
+- [x] Focused database/unit/browser verification and preview-only delivery
+
+- [ ] Approved quote online payment / separate shipping invoices (blocked: verified quote acceptance, account capabilities and full invoice/payment integration not available; manual coordination only)
+- [ ] Multi-currency settlement / live FX (blocked: no verified FX integration or account capability confirmation; USD charges only)
