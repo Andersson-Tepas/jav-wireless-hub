@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_DOMESTIC_PROCESSOR_RATES, parsePublicDomesticRates } from "./payment-fees";
+import { commonRetailPrice } from "./commercial-pricing";
 import { effectiveVariantPrice, hasVariants, selectionLabel } from "./variants";
 const atomicOrderResult = z.object({
   order: z.object({ id: z.string(), order_number: z.string(), email: z.string(), total: z.coerce.number(), status: z.string(), payment_status: z.string() }),
@@ -39,8 +40,20 @@ const matchesContact = (email: string, phone: string, contact: string) => {
   );
 };
 
+const PRICING_ACTIVATION_MESSAGE = "Store pricing is not synchronized yet. No order, quote, or payment was created.";
+
+export async function getCommonPricingStatusCore() {
+  const { data, error } = await supabaseAdmin.rpc("commercial_unit_price", { _base: 100 });
+  return { active: !error && Number(data) === commonRetailPrice(100) };
+}
+
+export async function assertCommonPricingActive() {
+  if (!(await getCommonPricingStatusCore()).active) throw new Error(PRICING_ACTIVATION_MESSAGE);
+}
+
 export async function createOrderCore(data: OrderInput) {
   if (data.delivery_method === "shipping") throw new Error("Delivery requires a quote before payment. Choose pickup or request a delivery quote.");
+  await assertCommonPricingActive();
   const { data: result, error } = await supabaseAdmin.rpc("create_order_atomic", { _input: data });
   if (error || !result) throw new Error(error?.message ?? "Could not create the order");
   const parsed = atomicOrderResult.parse(result);
@@ -163,13 +176,13 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
       if (!v || v.product_id !== p.id || !v.active) {
         return { id: item.id, variant_id: item.variant_id ?? null, available: false, price: null as number | null, base_price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
       }
-      const price = effectiveVariantPrice(p.price, v);
+      const basePrice = effectiveVariantPrice(p.price, v);
       return {
         id: p.id,
         variant_id: v.id,
         available: v.stock > 0,
-        price,
-        base_price: price,
+        price: commonRetailPrice(basePrice),
+        base_price: basePrice,
         stock: v.stock,
         image: v.image || p.image,
         color_snapshot: v.color_name,
@@ -179,13 +192,13 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
     if (item.variant_id) {
       return { id: p.id, variant_id: item.variant_id, available: false, price: null as number | null, base_price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
     }
-    const price = Number(p.price);
+    const basePrice = Number(p.price);
     return {
       id: p.id,
       variant_id: null,
       available: p.stock > 0,
-      price,
-      base_price: price,
+      price: commonRetailPrice(basePrice),
+      base_price: basePrice,
       stock: p.stock,
       image: p.image,
       color_snapshot: null,

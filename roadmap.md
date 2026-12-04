@@ -15,6 +15,8 @@
 - [x] Delivery follow-up: 20% international markup, domestic quotes, package review and consolidated disclosures
 - [x] Common pricing preview/toggle, currency preferences and verified-paid bilingual confirmations
 - [x] Retire domestic common-pricing UI and restore original base prices across domestic catalog/cart/checkout/API/orders
+- [x] Restore one common domestic selling price with transparent base components and review-only server activation SQL
+- [ ] Apply the reviewed common-pricing server activation (waiting on owner review; paid pickup/U.S. quotes remain guarded)
 - [x] Focused database/unit/browser verification and preview-only delivery
 
 - [ ] Approved quote online payment / separate shipping invoices (blocked: verified quote acceptance, account capabilities and full invoice/payment integration not available; manual coordination only)

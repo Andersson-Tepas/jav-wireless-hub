@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { money, useCart, type CartItem } from "@/lib/cart";
 import { extractCustomerPrefill, mergeCustomerPrefill, type CustomerFormFields } from "@/lib/checkout-prefill";
-import { createOrder, getPublicDomesticProcessorRates, revalidateCartItems } from "@/lib/commerce.functions";
+import { createOrder, getCommonPricingStatus, getPublicDomesticProcessorRates, revalidateCartItems } from "@/lib/commerce.functions";
 import { submitInternationalQuote } from "@/lib/international-quote.functions";
 import { DEFAULT_DOMESTIC_PROCESSOR_RATES, type DomesticProcessorRates } from "@/lib/payment-fees";
 import { deliveryLabels, paymentLabels, statusLabels } from "@/lib/site-data";
@@ -29,6 +29,7 @@ function CheckoutPage() {
   const submit = useServerFn(createOrder);
   const checkPrices = useServerFn(revalidateCartItems);
   const loadDomesticRates = useServerFn(getPublicDomesticProcessorRates);
+  const loadCommonPricingStatus = useServerFn(getCommonPricingStatus);
   const submitQuote = useServerFn(submitInternationalQuote);
   const [form, setForm] = useState<CustomerFormFields>({ customer_name: "", email: "", phone: "", address: "", notes: "" });
   const touchedFields = useRef(new Set<keyof CustomerFormFields>());
@@ -38,6 +39,7 @@ function CheckoutPage() {
   const [quoteDone, setQuoteDone] = useState<{ reference: string; email: string; confirmationSent: boolean } | null>(null);
   const [payment, setPayment] = useState("card");
   const [domesticRates, setDomesticRates] = useState<DomesticProcessorRates>(DEFAULT_DOMESTIC_PROCESSOR_RATES);
+  const [commonPricingReady, setCommonPricingReady] = useState<boolean | null>(null);
   const [preferredCurrency, setPreferredCurrency] = useState("USD");
   const [packageDetails, setPackageDetails] = useState<PackageEstimate>({ weight: "", weight_unit: "lb", length: "", width: "", height: "", dimension_unit: "in" });
   const [reference, setReference] = useState("");
@@ -70,6 +72,9 @@ function CheckoutPage() {
     void loadDomesticRates()
       .then((rates) => { if (!cancelled) setDomesticRates(rates); })
       .catch(() => { /* keep standard U.S. domestic rates fallback */ });
+    void loadCommonPricingStatus()
+      .then((status) => { if (!cancelled) setCommonPricingReady(status.active); })
+      .catch(() => { if (!cancelled) setCommonPricingReady(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -129,6 +134,10 @@ function CheckoutPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault(); setError(""); setPriceNotice(""); setSending(true);
     try {
+      if (delivery !== "international" && commonPricingReady !== true) {
+        setError("Store pricing is not synchronized yet. No order, quote, or payment was created.");
+        return;
+      }
       const check = await refreshCartPricing();
       if (check.unavailable) {
         setError("One or more items are no longer available in the requested quantity. Adjust quantities or remove unavailable items in your order summary.");
@@ -284,6 +293,7 @@ function CheckoutPage() {
             delivery={delivery}
             payment={payment}
             domesticRates={domesticRates}
+            commonPricingReady={commonPricingReady}
             sending={sending}
             priceNotice={priceNotice}
             error={error}

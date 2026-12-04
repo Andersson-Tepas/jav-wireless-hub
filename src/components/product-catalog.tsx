@@ -13,20 +13,26 @@ import { categoriesQuery, productsQuery, specsOf, type Product } from "@/lib/cat
 import { money, useCart } from "@/lib/cart";
 
 import { VariantOptions, ColorSwatch } from "@/components/variant-options";
+import { unitCommercialAdjustment } from "@/lib/commercial-pricing";
 import { publicVariantPricingQuery, variantsQuery, type VariantPricingRow } from "@/lib/variant-queries";
 import { compatibleVariants, displayVariantOption, effectiveVariantPrice, hasVariants, isUnconfirmedOption, selectionLabel, stockLabel, summarizeProductPricing, type Variant } from "@/lib/variants";
 import { productImage, socialLinks } from "@/lib/site-data";
 
-type CatalogVariant = Variant;
+type CatalogVariant = Variant & { base_price_override?: number | null };
 
 function useAddToCart() {
   const { add } = useCart();
 
   return (p: Product, variant?: CatalogVariant | null) => {
+    const basePrice = effectiveVariantPrice(
+      p.base_price ?? p.price,
+      variant ? { price_override: variant.base_price_override !== undefined ? variant.base_price_override : variant.price_override } : null,
+    );
     add({
       id: p.id,
       name: p.name,
       price: effectiveVariantPrice(p.price, variant),
+      base_price: basePrice,
       image: variant?.image || p.image,
       stock: variant?.stock ?? p.stock,
       variant_id: variant?.id ?? null,
@@ -128,6 +134,11 @@ export function ProductCard({
           )}
 
         </div>
+        {pricing.hasCommercialAdjustment && (
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {pricing.hasRange ? `Merchandise base from ${money(pricing.baseMinPrice)}` : `Merchandise base: ${money(pricing.baseDisplayPrice)}`} · Adjustment included
+          </p>
+        )}
         <div className="mt-1">
           <Availability stock={product.stock} />
         </div>
@@ -193,6 +204,12 @@ export function ProductDialog({
   const chosenLabel = selectionLabel({ color_snapshot: selected?.color_name ?? color, storage_snapshot: selected?.storage ?? storage });
   const summary = product ? summarizeProductPricing(product, variants) : null;
   const selectedPrice = product && selected ? effectiveVariantPrice(product.price, selected) : null;
+  const selectedBasePrice = product && selected
+    ? effectiveVariantPrice(product.base_price ?? product.price, { price_override: selected.base_price_override !== undefined ? selected.base_price_override : selected.price_override })
+    : null;
+  const exactDisplayBase = selectedBasePrice !== null ? selectedBasePrice : (!enabled && product ? (product.base_price ?? Number(product.price)) : (!summary?.hasRange ? (summary?.baseDisplayPrice ?? null) : null));
+  const exactDisplayPrice = selectedPrice !== null ? selectedPrice : (!enabled && product ? Number(product.price) : (!summary?.hasRange ? (summary?.displayPrice ?? null) : null));
+  const exactAdjustment = exactDisplayPrice !== null && exactDisplayBase !== null ? unitCommercialAdjustment(exactDisplayPrice, exactDisplayBase) : 0;
   const unconfirmedSelection = !!selected && (isUnconfirmedOption(selected.color_name) || isUnconfirmedOption(selected.storage));
   const needsAvailabilityInquiry = !!selected && (selected.stock <= 0 || unconfirmedSelection);
   const displayPriceText = !product || !summary
@@ -280,6 +297,15 @@ export function ProductDialog({
                       </span>
                     )}
                   </div>
+                  {exactAdjustment > 0 && exactDisplayBase !== null ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Merchandise base: {money(exactDisplayBase)} · Included commercial adjustment: {money(exactAdjustment)}
+                    </p>
+                  ) : summary?.hasRange && summary.hasCommercialAdjustment ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Merchandise base from {money(summary.baseMinPrice)} · Full common selling price shown
+                    </p>
+                  ) : null}
                   <div className="mt-1">
                     {enabled ? (
                       <p className="text-xs font-semibold sm:text-sm" aria-live="polite">

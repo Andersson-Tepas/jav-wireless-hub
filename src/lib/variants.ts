@@ -83,29 +83,37 @@ export type ProductPriceSummary = {
   hasRange: boolean;
   displayPrice: number;
   showOldPrice: boolean;
+  baseMinPrice: number;
+  baseMaxPrice: number;
+  baseDisplayPrice: number;
+  hasCommercialAdjustment: boolean;
 };
 
 export function summarizeProductPricing(
-  product: { price: number | string; old_price?: number | string | null; color_variants_enabled?: boolean; storage_variants_enabled?: boolean },
-  variants?: readonly Pick<Variant, "active" | "stock" | "price_override">[] | null,
+  product: { price: number | string; base_price?: number | string | null | undefined; old_price?: number | string | null; color_variants_enabled?: boolean; storage_variants_enabled?: boolean },
+  variants?: readonly (Pick<Variant, "active" | "stock" | "price_override"> & { base_price_override?: number | string | null | undefined })[] | null,
 ): ProductPriceSummary {
   const base = Number(product.price);
+  const rawBase = normalizePrice(product.base_price) ?? base;
   const oldPrice = normalizePrice(product.old_price);
   if (!hasVariants(product) || !variants?.length) {
-    return { minPrice: base, maxPrice: base, hasRange: false, displayPrice: base, showOldPrice: oldPrice !== null && oldPrice > base };
+    return { minPrice: base, maxPrice: base, hasRange: false, displayPrice: base, showOldPrice: oldPrice !== null && oldPrice > base, baseMinPrice: rawBase, baseMaxPrice: rawBase, baseDisplayPrice: rawBase, hasCommercialAdjustment: Math.round(base * 100) > Math.round(rawBase * 100) };
   }
   const active = variants.filter((v) => v.active);
   if (!active.length) {
-    return { minPrice: base, maxPrice: base, hasRange: false, displayPrice: base, showOldPrice: oldPrice !== null && oldPrice > base };
+    return { minPrice: base, maxPrice: base, hasRange: false, displayPrice: base, showOldPrice: oldPrice !== null && oldPrice > base, baseMinPrice: rawBase, baseMaxPrice: rawBase, baseDisplayPrice: rawBase, hasCommercialAdjustment: Math.round(base * 100) > Math.round(rawBase * 100) };
   }
   const available = active.filter((v) => v.stock > 0);
   const pool = available.length > 0 ? available : active;
   const prices = pool.map((v) => effectiveVariantPrice(base, v));
+  const basePrices = pool.map((v) => effectiveVariantPrice(rawBase, { price_override: v.base_price_override !== undefined ? v.base_price_override : v.price_override }));
   const minPrice = Math.min(...prices);
   const maxPrice = Math.max(...prices);
+  const baseMinPrice = Math.min(...basePrices);
+  const baseMaxPrice = Math.max(...basePrices);
   const hasRange = minPrice !== maxPrice;
   const matchesBase = !hasRange && minPrice === base;
-  return { minPrice, maxPrice, hasRange, displayPrice: minPrice, showOldPrice: matchesBase && oldPrice !== null && oldPrice > base };
+  return { minPrice, maxPrice, hasRange, displayPrice: minPrice, showOldPrice: matchesBase && oldPrice !== null && oldPrice > base, baseMinPrice, baseMaxPrice, baseDisplayPrice: baseMinPrice, hasCommercialAdjustment: Math.round(minPrice * 100) > Math.round(baseMinPrice * 100) };
 }
 
 const option = z.string().trim().min(1).max(80).nullable();

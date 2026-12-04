@@ -13,6 +13,7 @@ type CheckoutSummaryProps = {
   delivery: "pickup" | "shipping" | "international";
   payment: string;
   domesticRates: DomesticProcessorRates;
+  commonPricingReady: boolean | null;
   sending: boolean;
   priceNotice: string;
   error: string;
@@ -25,6 +26,7 @@ export function CheckoutSummary({
   delivery,
   payment,
   domesticRates,
+  commonPricingReady,
   sending,
   priceNotice,
   error,
@@ -34,6 +36,7 @@ export function CheckoutSummary({
   const summary = summarizeCartPricing(items);
   const isPickup = delivery === "pickup";
   const itemCount = items.reduce((n, i) => n + i.quantity, 0);
+  const activationBlocked = delivery !== "international" && commonPricingReady !== true;
 
   return (
     <aside className="card-soft min-w-0 p-4 sm:p-5 lg:sticky lg:top-24" aria-label="Order summary">
@@ -45,7 +48,8 @@ export function CheckoutSummary({
       <ul className="mt-3 divide-y divide-border" data-testid="checkout-summary-items">
         {items.map((item) => {
           const key = cartIdentity(item);
-          const unitPrice = originalUnitPrice(item);
+          const unitPrice = Number(item.price);
+          const basePrice = originalUnitPrice(item);
           const variantText = selectionLabel(item);
           const atMax = item.quantity >= item.stock;
           return (
@@ -64,6 +68,7 @@ export function CheckoutSummary({
                 </div>
                 {variantText && <p className="truncate text-xs text-muted-foreground">{variantText}</p>}
                 <p className="text-xs text-muted-foreground">{money(unitPrice)} each</p>
+                {basePrice < unitPrice && <p className="text-[11px] text-muted-foreground">Merchandise base: {money(basePrice)} each · adjustment included</p>}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center rounded-md border border-border bg-background">
                     <button
@@ -103,12 +108,20 @@ export function CheckoutSummary({
         })}
       </ul>
 
-      <div className="mt-2 flex justify-between gap-3 border-t border-border pt-3 text-sm">
-        <span className="text-muted-foreground">Merchandise subtotal</span>
-        <span className="font-semibold">{money(summary.merchandiseSubtotal)}</span>
+      <div className="mt-2 space-y-2 border-t border-border pt-3 text-sm">
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Merchandise base subtotal</span>
+          <span className="font-semibold">{money(summary.baseSubtotal)}</span>
+        </div>
+        {summary.hasAdjustment && (
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Included commercial price adjustment</span>
+            <span className="font-semibold">{money(summary.adjustment)}</span>
+          </div>
+        )}
       </div>
 
-      {isPickup && <CheckoutProcessingInfo subtotal={summary.merchandiseSubtotal} paymentMethod={payment} rates={domesticRates} />}
+      {isPickup && <CheckoutProcessingInfo subtotal={summary.grandTotal} paymentMethod={payment} rates={domesticRates} />}
 
       <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-3">
         <span className="text-sm font-bold text-foreground">
@@ -117,16 +130,27 @@ export function CheckoutSummary({
         <span className="shrink-0 text-xl font-bold text-primary" data-testid="checkout-grand-total">{money(summary.grandTotal)}</span>
       </div>
 
+      {summary.hasAdjustment && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          The adjustment is already included in each item’s ordinary selling price, so the total is the same for card, PayPal, and Zelle. It is not a tax, handling fee, or payment-method surcharge; per-unit commercial pricing is not an actual per-order processor fee.
+        </p>
+      )}
+
       {isPickup ? (
         <p className="mt-2 text-xs font-semibold text-foreground">
           {paymentLabels[payment]} · Final merchandise/pickup amount: {money(summary.grandTotal)} USD
         </p>
       ) : (
         <p className="mt-2 text-xs text-muted-foreground">
-          Quote request only — no payment collected and no inventory reserved today. Shipping and import duties/taxes are excluded until we confirm your final quote.
+          Quote request only — no payment collected and no inventory reserved today. Shipping and import duties/taxes are excluded until we confirm your final quote.{delivery === "international" ? " International merchandise markup and the final payable amount are confirmed separately; no additional gross-up is applied here." : ""}
         </p>
       )}
 
+      {activationBlocked && (
+        <p role="status" className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-xs font-medium text-primary" data-testid="pricing-activation-notice">
+          {commonPricingReady === null ? "Checking secure checkout pricing…" : "Paid pickup and U.S. delivery quotes are paused until the reviewed server pricing update is applied. No order, quote, or payment will be created."}
+        </p>
+      )}
       {priceNotice && (
         <p role="status" className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-xs font-medium text-primary">
           {priceNotice}
@@ -138,7 +162,7 @@ export function CheckoutSummary({
         </p>
       )}
 
-      <Button type="submit" variant="accent" className="mt-4 h-11 w-full text-sm font-bold" disabled={sending}>
+      <Button type="submit" variant="accent" className="mt-4 h-11 w-full text-sm font-bold" disabled={sending || activationBlocked}>
         {sending ? "Processing..." : isPickup ? "Confirm and pay" : "Request delivery quote"}
       </Button>
       <Link to="/productos" className={`${buttonVariants({ variant: "outline" })} mt-2 h-10 w-full text-sm`}>

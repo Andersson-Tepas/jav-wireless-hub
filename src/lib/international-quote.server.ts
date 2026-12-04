@@ -25,6 +25,10 @@ function fingerprint(data: InternationalQuoteInput) {
 const itemText = (items: { name: string; quantity: number; color_snapshot?: string | null; storage_snapshot?: string | null }[]) => items.map((item) => `${item.quantity} x ${item.name}${selectionLabel(item) ? ` - ${selectionLabel(item)}` : ""}`).join("; ");
 
 export async function submitInternationalQuoteCore(data: InternationalQuoteInput) {
+  if (data.quote_scope === "domestic") {
+    const { assertCommonPricingActive } = await import("./commerce.server");
+    await assertCommonPricingActive();
+  }
   const { data: raw, error } = await supabaseAdmin.rpc("submit_international_quote", { _input: data, _fingerprint: fingerprint(data) });
   if (error || !raw) throw new Error(error?.message ?? "Could not submit the international quote request");
   const result = submissionResult.parse(raw);

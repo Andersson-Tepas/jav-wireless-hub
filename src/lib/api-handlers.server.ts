@@ -1,3 +1,4 @@
+import { commonRetailPrice } from "./commercial-pricing";
 import { ApiError, handle, ok, publicClient, readJson, requireAdmin } from "./api.server";
 import { lookupSchema, orderSchema, serviceSchema } from "./commerce.schemas";
 import { createOrderCore, createServiceRequestCore, lookupOrderCore } from "./commerce.server";
@@ -16,9 +17,14 @@ export const listProducts = handle(async ({ request }: Ctx) => {
   const rows = must(await q.limit(1000));
   return ok((rows ?? []).map(p => ({
     ...p,
-    price: Number(p.price),
-    old_price: p.old_price === null ? null : Number(p.old_price),
-    product_variants: p.product_variants.map(v => ({ ...v, price_override: v.price_override === null ? null : Number(v.price_override) })),
+    base_price: Number(p.price),
+    price: commonRetailPrice(Number(p.price)),
+    old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price)),
+    product_variants: p.product_variants.map(v => ({
+      ...v,
+      base_price_override: v.price_override === null ? null : Number(v.price_override),
+      price_override: v.price_override === null ? null : commonRetailPrice(Number(v.price_override)),
+    })),
   })));
 });
 export const getProduct = handle(async ({ params }: Ctx) => {
@@ -26,9 +32,14 @@ export const getProduct = handle(async ({ params }: Ctx) => {
   if (!p) throw new ApiError(404, "Product not found");
   return ok({
     ...p,
-    price: Number(p.price),
-    old_price: p.old_price === null ? null : Number(p.old_price),
-    product_variants: p.product_variants.map(v => ({ ...v, price_override: v.price_override === null ? null : Number(v.price_override) })),
+    base_price: Number(p.price),
+    price: commonRetailPrice(Number(p.price)),
+    old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price)),
+    product_variants: p.product_variants.map(v => ({
+      ...v,
+      base_price_override: v.price_override === null ? null : Number(v.price_override),
+      price_override: v.price_override === null ? null : commonRetailPrice(Number(v.price_override)),
+    })),
   });
 });
 export const listCategories = handle(async (_c: Ctx) => ok(must(await publicClient().from("categories").select("id,name,sort").eq("active", true).order("sort"))));

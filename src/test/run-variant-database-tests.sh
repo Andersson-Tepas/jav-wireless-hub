@@ -12,4 +12,5 @@ cleanup() { as_owner "$PG_CTL" -D "$STAGING/data" -m immediate stop >/dev/null 2
 trap cleanup EXIT
 as_owner "$INITDB" -D "$STAGING/data" -A trust --no-locale -U postgres > "$STAGING/init.log"
 as_owner "$PG_CTL" -D "$STAGING/data" -l "$STAGING/server.log" -o "-p $PORT -k $STAGING -h 127.0.0.1" start
-VARIANT_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:$PORT/postgres" "$ROOT/node_modules/.bin/vitest" run --root "$ROOT" src/test/variant-database.test.ts
+TEST_FILE="${VARIANT_TEST_FILE:-src/test/variant-database.test.ts}"
+VARIANT_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:$PORT/postgres" "$ROOT/node_modules/.bin/vitest" run --root "$ROOT" "$TEST_FILE"

@@ -21,7 +21,8 @@ const sampleItem: CartItem = {
   id: "11111111-1111-4111-8111-111111111111",
   variant_id: "22222222-2222-4222-8222-222222222222",
   name: "Samsung Galaxy S23+",
-  price: 630,
+  price: 653.29,
+  base_price: 630,
   image: "phone-graphite",
   quantity: 1,
   stock: 2,
@@ -70,7 +71,7 @@ describe("logged-in customer prefill", () => {
 });
 
 describe("unified checkout order summary", () => {
-  it("allows editing quantity within stock, removing items, and keeps Grand total at $630 across payment methods", () => {
+  it("allows editing quantity within stock, removing items, and keeps Grand total at $653.29 across payment methods", () => {
     const onSetQty = vi.fn();
     const onRemove = vi.fn();
     const { rerender } = render(
@@ -79,6 +80,7 @@ describe("unified checkout order summary", () => {
         delivery="pickup"
         payment="card"
         domesticRates={DEFAULT_DOMESTIC_PROCESSOR_RATES}
+        commonPricingReady={true}
         sending={false}
         priceNotice=""
         error=""
@@ -89,9 +91,9 @@ describe("unified checkout order summary", () => {
 
     expect(screen.getByText("Samsung Galaxy S23+")).toBeTruthy();
     expect(screen.getByText("Phantom Black / 512 GB")).toBeTruthy();
-    expect(screen.getByText("$630.00 each")).toBeTruthy();
-    expect(screen.getByTestId("checkout-grand-total").textContent).toBe("$630.00");
-    expect(screen.getByText("$18.57")).toBeTruthy();
+    expect(screen.getByText("$653.29 each")).toBeTruthy();
+    expect(screen.getByTestId("checkout-grand-total").textContent).toBe("$653.29");
+    expect(screen.getByText("$19.25")).toBeTruthy();
     expect(screen.getByText("No additional charge to you.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Decrease quantity for Samsung Galaxy S23+" })).toHaveProperty("disabled", true);
 
@@ -107,6 +109,7 @@ describe("unified checkout order summary", () => {
         delivery="pickup"
         payment="paypal"
         domesticRates={DEFAULT_DOMESTIC_PROCESSOR_RATES}
+        commonPricingReady={true}
         sending={false}
         priceNotice=""
         error=""
@@ -116,8 +119,28 @@ describe("unified checkout order summary", () => {
     );
     expect(screen.getByRole("button", { name: "Increase quantity for Samsung Galaxy S23+" })).toHaveProperty("disabled", true);
     expect(screen.getByText("Max available stock: 2")).toBeTruthy();
-    expect(screen.getByTestId("checkout-grand-total").textContent).toBe("$1,260.00");
-    expect(screen.getByText("$44.46")).toBeTruthy();
+    expect(screen.getByTestId("checkout-grand-total").textContent).toBe("$1,306.58");
+    expect(screen.getByText("$46.09")).toBeTruthy();
+  });
+
+  it("blocks paid pickup before server activation without changing the displayed common total", () => {
+    render(
+      <CheckoutSummary
+        items={[sampleItem]}
+        delivery="pickup"
+        payment="card"
+        domesticRates={DEFAULT_DOMESTIC_PROCESSOR_RATES}
+        commonPricingReady={false}
+        sending={false}
+        priceNotice=""
+        error=""
+        onSetQty={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("checkout-grand-total").textContent).toBe("$653.29");
+    expect(screen.getByRole("button", { name: "Confirm and pay" })).toBeDisabled();
+    expect(screen.getByTestId("pricing-activation-notice")).toBeTruthy();
   });
 
   it("omits processing fee estimates for quote-only U.S. and international delivery", () => {
@@ -127,6 +150,7 @@ describe("unified checkout order summary", () => {
         delivery="international"
         payment="card"
         domesticRates={DEFAULT_DOMESTIC_PROCESSOR_RATES}
+        commonPricingReady={false}
         sending={false}
         priceNotice=""
         error=""
@@ -135,7 +159,7 @@ describe("unified checkout order summary", () => {
       />,
     );
     expect(screen.queryByTestId("checkout-processing-info")).toBeNull();
-    expect(screen.getByRole("button", { name: "Request delivery quote" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Request delivery quote" })).toBeEnabled();
     expect(screen.getByText(/no payment collected and no inventory reserved today/i)).toBeTruthy();
   });
 });
