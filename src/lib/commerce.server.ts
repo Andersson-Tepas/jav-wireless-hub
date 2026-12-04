@@ -1,4 +1,3 @@
-import { commonRetailPrice, pricingSchema } from "./commercial-pricing";
 import { z } from "zod";
 import { effectiveVariantPrice, hasVariants, selectionLabel } from "./variants";
 const atomicOrderResult = z.object({
@@ -150,9 +149,6 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (pErr || variantsRes.error) throw new Error("Could not verify current cart prices");
-  const { data: pricingRaw, error: pricingError } = await supabaseAdmin.rpc("public_commercial_pricing");
-  if (pricingError) throw new Error("Could not verify retail pricing");
-  const pricing = pricingSchema.parse(pricingRaw);
   const pMap = new Map((products ?? []).map((p) => [p.id, p]));
   const vMap = new Map((variantsRes.data ?? []).map((v) => [v.id, v]));
 
@@ -166,13 +162,13 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
       if (!v || v.product_id !== p.id || !v.active) {
         return { id: item.id, variant_id: item.variant_id ?? null, available: false, price: null as number | null, base_price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
       }
-      const basePrice = effectiveVariantPrice(p.price, v);
+      const price = effectiveVariantPrice(p.price, v);
       return {
         id: p.id,
         variant_id: v.id,
         available: v.stock > 0,
-        price: commonRetailPrice(basePrice, pricing),
-        base_price: basePrice,
+        price,
+        base_price: price,
         stock: v.stock,
         image: v.image || p.image,
         color_snapshot: v.color_name,
@@ -182,13 +178,13 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
     if (item.variant_id) {
       return { id: p.id, variant_id: item.variant_id, available: false, price: null as number | null, base_price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
     }
-    const basePrice = Number(p.price);
+    const price = Number(p.price);
     return {
       id: p.id,
       variant_id: null,
       available: p.stock > 0,
-      price: commonRetailPrice(basePrice, pricing),
-      base_price: basePrice,
+      price,
+      base_price: price,
       stock: p.stock,
       image: p.image,
       color_snapshot: null,

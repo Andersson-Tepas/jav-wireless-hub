@@ -1,4 +1,3 @@
-import { CommonPricingPreview } from "./common-pricing-preview";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -115,7 +114,7 @@ export function InternationalQuotes() {
 
   return <div className="space-y-6">
     <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm"><strong>Quote-only workflow:</strong> delivery requests do not create orders, reserve stock, or collect payment. Online payment and customer acceptance links remain unavailable until a separate verified integration.</div>
-    {settings && <><QuoteSettings key={settings.updated_at} settings={settings} /><CommonPricingPreview key={`pricing-${settings.updated_at}`} settings={settings} /></>}
+    {settings && <QuoteSettings key={settings.updated_at} settings={settings} />}
     {settingsLoading && <p className="text-muted-foreground">Loading settings…</p>}
     <div className="flex flex-wrap gap-2">{([["review", "Needs review"], ["quoted", "Finalized"], ["expired", "Expired"], ["cancelled", "Cancelled"], ["", "All"]] as const).map(([key, label]) => <button key={key} type="button" className="chip" data-active={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
     {isLoading && <p className="text-muted-foreground">Loading quote requests…</p>}

@@ -28,6 +28,6 @@ export function PaymentFeeEstimator({ settings, total, paymentCountry = "", proc
       {processors.map((name) => <EstimateRow key={name} label={name === "stripe" ? "Stripe hosted checkout" : "PayPal Checkout"} total={total} rate={feeRate(settings, name, paymentCountry)} />)}
       <EstimateRow label="Conservative buffer · not a tariff" total={total} rate={{ percent: settings.conservative_rate, fixed: settings.conservative_fixed }} />
     </tbody></table></div>
-    <p className="mt-1 text-xs text-muted-foreground">Gross-up = ceil cents((target + fixed) ÷ (1 − rate)), with cent-rounding verification. Common pricing uses the maximum applicable scenario once, never the sum. Actual settlement fees are separate; USD charges do not automatically require FX.</p>
+    <p className="mt-1 text-xs text-muted-foreground">Gross-up = ceil cents((target + fixed) ÷ (1 − rate)), with cent-rounding verification. These private estimates never change customer totals. Actual settlement fees are separate; USD charges do not automatically require FX.</p>
   </div>;
 }

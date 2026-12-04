@@ -1,4 +1,3 @@
-import { commonRetailPrice, pricingSchema } from "./commercial-pricing";
 import { ApiError, handle, ok, publicClient, readJson, requireAdmin } from "./api.server";
 import { lookupSchema, orderSchema, serviceSchema } from "./commerce.schemas";
 import { createOrderCore, createServiceRequestCore, lookupOrderCore } from "./commerce.server";
@@ -15,14 +14,22 @@ export const listProducts = handle(async ({ request }: Ctx) => {
   const cat = u.searchParams.get("category"); if (cat) q = q.eq("category_id", cat);
   const search = u.searchParams.get("q"); if (search) q = q.ilike("name", `%${search.replace(/[%_,()]/g, "")}%`);
   const rows = must(await q.limit(1000));
-  const pricing = pricingSchema.parse(must(await publicClient().rpc("public_commercial_pricing")));
-  return ok((rows ?? []).map(p => ({ ...p, base_price: Number(p.price), common_pricing_enabled: pricing.enabled, price: commonRetailPrice(Number(p.price), pricing), old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price), pricing), product_variants: p.product_variants.map(v => ({ ...v, base_price_override: v.price_override === null ? null : Number(v.price_override), price_override: v.price_override === null ? null : commonRetailPrice(Number(v.price_override), pricing) })) })));
+  return ok((rows ?? []).map(p => ({
+    ...p,
+    price: Number(p.price),
+    old_price: p.old_price === null ? null : Number(p.old_price),
+    product_variants: p.product_variants.map(v => ({ ...v, price_override: v.price_override === null ? null : Number(v.price_override) })),
+  })));
 });
 export const getProduct = handle(async ({ params }: Ctx) => {
   const p = must(await publicClient().from("products").select("*, product_variants(*)").eq("id", params["id"]!).eq("active", true).is("archived_at", null).maybeSingle());
   if (!p) throw new ApiError(404, "Product not found");
-  const pricing = pricingSchema.parse(must(await publicClient().rpc("public_commercial_pricing")));
-  return ok({ ...p, base_price: Number(p.price), common_pricing_enabled: pricing.enabled, price: commonRetailPrice(Number(p.price), pricing), old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price), pricing), product_variants: p.product_variants.map(v => ({ ...v, base_price_override: v.price_override === null ? null : Number(v.price_override), price_override: v.price_override === null ? null : commonRetailPrice(Number(v.price_override), pricing) })) });
+  return ok({
+    ...p,
+    price: Number(p.price),
+    old_price: p.old_price === null ? null : Number(p.old_price),
+    product_variants: p.product_variants.map(v => ({ ...v, price_override: v.price_override === null ? null : Number(v.price_override) })),
+  });
 });
 export const listCategories = handle(async (_c: Ctx) => ok(must(await publicClient().from("categories").select("id,name,sort").eq("active", true).order("sort"))));
 export const listServices = handle(async (_c: Ctx) => ok(must(await publicClient().from("services").select("*").eq("active", true).order("sort"))));

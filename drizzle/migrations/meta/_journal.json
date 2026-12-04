@@ -148,6 +148,13 @@
       "when": 1796343427920,
       "tag": "0020_protect_provider_proof_on_order_insert",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796401653842,
+      "tag": "0021_retire_domestic_common_pricing",
+      "breakpoints": true
     }
   ]
 }

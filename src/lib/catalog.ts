@@ -1,10 +1,9 @@
-import { readCommercialPricing, commonRetailPrice } from "./commercial-pricing";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { categoryNames, productNames, serviceCopy, type Service, type ServiceField } from "@/lib/site-data";
 
-export type Product = Tables<"products"> & { base_price?: number; common_pricing_enabled?: boolean };
+export type Product = Tables<"products">;
 export type Category = Tables<"categories">;
 export type ServiceRow = Tables<"services">;
 export type Spec = { label: string; value: string };
@@ -29,11 +28,11 @@ export const productsQuery = queryOptions({
   queryFn: async () => {
     const { data, error } = await supabase.from("products").select("*").eq("active", true).is("archived_at", null).order("created_at", { ascending: false });
     if (error) throw error;
-    const pricing = await readCommercialPricing();
-    return data.map((p) => {
-      const basePrice = Number(p.price);
-      return localizeProduct({ ...p, base_price: basePrice, common_pricing_enabled: pricing.enabled, price: commonRetailPrice(basePrice, pricing), old_price: p.old_price === null ? null : commonRetailPrice(Number(p.old_price), pricing) });
-    });
+    return data.map((p) => localizeProduct({
+      ...p,
+      price: Number(p.price),
+      old_price: p.old_price === null ? null : Number(p.old_price),
+    }));
   },
 });
 

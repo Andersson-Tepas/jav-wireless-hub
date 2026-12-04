@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { commonRetailPrice } from '@/lib/commercial-pricing';
 import { deliveryConfirmation, verifiedPaymentMatches } from '@/lib/delivery-confirmation';
 import { canChargeCurrency, countries, currencyMinorUnits, preferencesFromMetadata, isFiatCurrency } from '@/lib/currency-reference';
 import { internationalQuoteSchema, deliveryDetailsSchema } from '@/lib/international-quote.schemas';
 import { grossUpTarget } from '@/lib/payment-fees';
-const config = { enabled: true, stripe_rate: 0.029, stripe_fixed: 0.30, paypal_rate: 0.0349, paypal_fixed: 0.49 };
-describe('common commercial pricing',()=>{
- it.each([[100,104.13],[500,518.59],[1000,1036.67]])('uses max, not sum, of standard overhead gross-ups for $%s',(base,expected)=>{ expect(commonRetailPrice(base,config)).toBe(expected); expect(commonRetailPrice(base,{...config,enabled:false})).toBe(base); });
+describe('private processor fee estimate validation',()=>{
  it('rejects invalid rates and unsupported numerical inputs',()=>{ expect(()=>grossUpTarget(100,{percent:NaN,fixed:.3})).toThrow(); expect(()=>grossUpTarget(-1,{percent:.029,fixed:.3})).toThrow(); });
 });
 describe('currency and country boundaries',()=>{

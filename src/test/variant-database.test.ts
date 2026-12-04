@@ -16,7 +16,7 @@ async function product(stock = 3) {
   return String(p["id"]);
 }
 const combination = (color: string | null, storage: string | null, stock: number) => ({ color_name: color, color_hex: null, storage, stock, image: null, active: true });
-async function configure(id: string, color: boolean, storage: boolean, rows: ReturnType<typeof combination>[], expected: number) {
+async function configure(id: string, color: boolean, storage: boolean, rows: (ReturnType<typeof combination> & { price_override?: number | null })[], expected: number) {
   return db.begin(async sql => {
     await sql`select set_config('request.jwt.claim.sub',${adminId},true)`;
     await sql`select configure_product_variants(${id}::uuid,${color},${storage},${sql.json(rows)},${expected})`;
@@ -48,6 +48,7 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
     await db.unsafe(await readFile("drizzle/migrations/0018_delivery_quote_scope_and_common_pricing.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0019_delivery_review_and_verified_payment_guards.sql", "utf8"));
     await db.unsafe(await readFile("drizzle/migrations/0020_protect_provider_proof_on_order_insert.sql", "utf8"));
+    await db.unsafe(await readFile("drizzle/migrations/0021_retire_domestic_common_pricing.sql", "utf8"));
     await db`insert into user_roles(user_id,role) values(${adminId}::uuid,'admin')`;
     await db.unsafe("GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role; GRANT SELECT ON products TO anon,authenticated; ALTER TABLE products ENABLE ROW LEVEL SECURITY;");
   });
@@ -467,16 +468,19 @@ describe.skipIf(!url)("actual PostgreSQL variant transactions (isolated fixtures
       await expect(submitQuote({...quoteInput(id),quote_scope:"domestic"} as ReturnType<typeof quoteInput>)).rejects.toThrow("not currently enabled");
       await expect(order({...input([{id,quantity:1}]),delivery_method:"shipping",destination_country:"US",address:"123 Example Street"} as never)).rejects.toThrow("Delivery requires an approved quote");
     });
-    it("keeps default overhead off, applies one common retail price when enabled and preserves base prices/old snapshots",async()=>{
+    it("ignores the legacy common-pricing setting for every new domestic order and preserves original snapshots",async()=>{
       const id=await product(10); await db`update products set price=100 where id=${id}::uuid`;
       const old=await order(input([{id,quantity:1}])); expect(Number(old.order.total)).toBe(100);
       await db`update international_quote_settings set domestic_common_pricing_enabled=true where id=true`;
-      const newOrder=await order(input([{id,quantity:1}])); expect(Number(newOrder.order.total)).toBe(104.13);
-      const paypal=await order({...input([{id,quantity:1}]),payment_method:"paypal"} as never);expect(Number(paypal.order.total)).toBe(104.13);
-      const zelle=await order({...input([{id,quantity:1}]),payment_method:"zelle",payment_reference:"fixture-reference-only"} as never);expect(Number(zelle.order.total)).toBe(104.13);
+      const newOrder=await order(input([{id,quantity:1}])); expect(Number(newOrder.order.total)).toBe(100);
+      const paypal=await order({...input([{id,quantity:1}]),payment_method:"paypal"} as never);expect(Number(paypal.order.total)).toBe(100);
+      const zelle=await order({...input([{id,quantity:1}]),payment_method:"zelle",payment_reference:"fixture-reference-only"} as never);expect(Number(zelle.order.total)).toBe(100);
+      await configure(id,true,false,[{...combination("Black",null,6),price_override:630}],6);
+      const [variant]=await db`select id from product_variants where product_id=${id}::uuid`;
+      const variantOrder=await order(input([{id,variant_id:String(variant?.["id"]),quantity:1}])); expect(Number(variantOrder.order.total)).toBe(630);
       const [productRow]=await db`select price from products where id=${id}::uuid`; expect(Number(productRow?.["price"])).toBe(100);
       const [oldRow]=await db`select total from orders where id=${old.order.id}::uuid`; expect(Number(oldRow?.["total"])).toBe(100);
-      const [preview]=await db`select common_price_preview(500,false) as p`; expect(Number(preview?.["p"])).toBe(518.59);
+      const [publicPricing]=await db`select public_commercial_pricing() as value`; expect(publicPricing?.["value"]).toMatchObject({enabled:false});
       await db`update international_quote_settings set domestic_common_pricing_enabled=false where id=true`;
     });
     it("verifies provider amount/currency once without re-deducting stock and denies client proof forgery",async()=>{

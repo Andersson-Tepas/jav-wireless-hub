@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { PageIntro } from "@/components/site-shell";
 import { revalidateCartItems } from "@/lib/commerce.functions";
-import { summarizeCartPricing, unitCommercialAdjustment } from "@/lib/commercial-pricing";
+import { originalUnitPrice, summarizeCartPricing } from "@/lib/commercial-pricing";
 import { cartIdentity, selectionLabel } from "@/lib/variants";
 import { money, useCart } from "@/lib/cart";
 import { productImage } from "@/lib/site-data";
@@ -77,13 +77,9 @@ function CartPage() {
                 <li key={cartIdentity(i)} className="flex gap-4 p-4">
                   <img src={productImage(i.image)} alt={i.name} width={96} height={96} className="size-20 rounded-lg bg-surface object-contain object-center p-1.5 sm:size-24" />
                   <div className="flex flex-1 flex-col">
-                    <div className="flex justify-between gap-3"><h3 className="font-bold">{i.name}</h3><span className="font-bold text-primary">{money(i.price * i.quantity)}</span></div>
+                    <div className="flex justify-between gap-3"><h3 className="font-bold">{i.name}</h3><span className="font-bold text-primary">{money(originalUnitPrice(i) * i.quantity)}</span></div>
                     {selectionLabel(i) && <p className="text-sm text-muted-foreground">{selectionLabel(i)}</p>}
-                    {unitCommercialAdjustment(i.price, i.base_price) > 0 && i.base_price !== undefined ? (
-                      <p className="text-sm text-muted-foreground">Base unit: {money(i.base_price)} · Full unit: {money(i.price)}</p>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">{money(i.price)} each</p>
-                    )}
+                    <p className="text-sm text-muted-foreground">{money(originalUnitPrice(i))} each</p>
                     <div className="mt-auto flex items-center justify-between pt-3">
                       <div className="flex items-center rounded-md border border-border">
                         <button type="button" className="grid size-9 place-items-center hover:text-primary" onClick={() => setQty(cartIdentity(i), i.quantity - 1)} aria-label="Decrease"><Minus className="size-4" /></button>
@@ -99,15 +95,9 @@ function CartPage() {
             <aside className="card-soft h-fit p-6">
               <h2 className="font-display text-xl font-bold text-primary">Summary</h2>
               <div className="mt-4 space-y-2 text-sm">
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Merchandise base subtotal</span><span className="font-semibold">{money(summary.baseSubtotal)}</span></div>
-                {summary.hasAdjustment && (
-                  <div className="flex justify-between gap-3"><span className="text-muted-foreground">Included commercial price adjustment</span><span className="font-semibold">{money(summary.adjustment)}</span></div>
-                )}
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Merchandise subtotal</span><span className="font-semibold">{money(summary.merchandiseSubtotal)}</span></div>
               </div>
               <div className="mt-3 flex justify-between border-t border-border pt-3"><span className="font-bold">Grand total</span><span className="text-xl font-bold text-primary">{money(summary.grandTotal)}</span></div>
-              {summary.hasAdjustment && (
-                <p className="mt-2 text-xs text-muted-foreground">Commercial price adjustment is already included in the merchandise price — same grand total for Card, PayPal, and Zelle (not a tax or payment-method surcharge).</p>
-              )}
               <Link to="/checkout" className={`${buttonVariants({ variant: "accent" })} mt-6 w-full`}>Proceed to checkout</Link>
               <Link to="/productos" className={`${buttonVariants({ variant: "outline" })} mt-2 w-full`}>Continue shopping</Link>
             </aside>
