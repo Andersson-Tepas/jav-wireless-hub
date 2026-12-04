@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { PageIntro } from "@/components/site-shell";
 import { PaymentPicker } from "@/components/payment-picker";
 import { createOrder, revalidateCartItems } from "@/lib/commerce.functions";
+import { summarizeCartPricing, unitCommercialAdjustment } from "@/lib/commercial-pricing";
 import { submitInternationalQuote } from "@/lib/international-quote.functions";
 import { cartIdentity, selectionLabel } from "@/lib/variants";
 import { money, useCart, type CartItem } from "@/lib/cart";
@@ -51,6 +52,7 @@ function CheckoutPage() {
     });
     const byKey = new Map(fresh.map((f) => [cartIdentity(f), f]));
     let changed = false;
+    let needsSync = false;
     let unavailable = false;
     let freshTotal = 0;
     const nextItems = items.map((item) => {
@@ -58,18 +60,22 @@ function CheckoutPage() {
       if (!latest || !latest.available || latest.price === null || latest.stock < item.quantity) {
         unavailable = true;
         if (latest && latest.price !== null) {
+          const nextBase = latest.base_price ?? latest.price;
           if (latest.price !== item.price || latest.stock !== item.stock) changed = true;
+          if (changed || item.base_price !== nextBase) needsSync = true;
           freshTotal += latest.price * item.quantity;
-          return { ...item, price: latest.price, stock: latest.stock };
+          return { ...item, price: latest.price, base_price: nextBase, stock: latest.stock };
         }
         freshTotal += item.price * item.quantity;
         return item;
       }
+      const nextBase = latest.base_price ?? latest.price;
       if (latest.price !== item.price || latest.stock !== item.stock) changed = true;
+      if (changed || item.base_price !== nextBase) needsSync = true;
       freshTotal += latest.price * item.quantity;
-      return { ...item, price: latest.price, stock: latest.stock };
+      return { ...item, price: latest.price, base_price: nextBase, stock: latest.stock };
     });
-    if (changed) {
+    if (needsSync) {
       syncItems(() => nextItems);
     }
     return { changed, unavailable, freshTotal: Math.round(freshTotal * 100) / 100 };
@@ -155,7 +161,7 @@ function CheckoutPage() {
       <div className="card-soft mt-6 p-6">
         <ul className="divide-y divide-border">{done.items.map((i) => <li key={cartIdentity(i)} className="flex justify-between py-2 text-sm"><span>{i.quantity} × {i.name}{selectionLabel(i) && <span className="block text-xs text-muted-foreground">{selectionLabel(i)}</span>}</span><span className="font-semibold">{money(i.price * i.quantity)}</span></li>)}</ul>
         <dl className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Total</dt><dd className="text-lg font-bold text-primary">{money(done.total)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Grand total</dt><dd className="text-lg font-bold text-primary">{money(done.total)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Payment method</dt><dd className="font-semibold">{paymentLabels[done.payment]}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Delivery</dt><dd className="font-semibold">{deliveryLabels[done.delivery]}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Status</dt><dd className="font-semibold text-accent">{statusLabels[done.status]}</dd></div>
@@ -169,6 +175,7 @@ function CheckoutPage() {
   if (!items.length) return <section className="section-pad"><div className="container-page text-center"><p className="text-lg font-semibold">Your cart is empty.</p><Link to="/productos" className={`${buttonVariants()} mt-6`}>View products</Link></div></section>;
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const summary = summarizeCartPricing(items);
 
   return (
     <>
@@ -204,8 +211,18 @@ function CheckoutPage() {
         </div>
         <aside className="card-soft h-fit p-6 lg:sticky lg:top-28">
           <h2 className="font-display text-xl font-bold text-primary">Your order</h2>
-          <ul className="mt-4 space-y-3">{items.map((i) => <li key={cartIdentity(i)} className="flex items-center gap-3 text-sm"><img src={productImage(i.image)} alt="" width={48} height={48} className="size-12 rounded bg-surface object-contain object-center p-1" /><span className="flex-1">{i.quantity} × {i.name}{selectionLabel(i) && <span className="block text-xs text-muted-foreground">{selectionLabel(i)}</span>}</span><span className="font-semibold">{money(i.price * i.quantity)}</span></li>)}</ul>
-          <div className="mt-4 flex justify-between border-t border-border pt-4"><span className="font-bold">{delivery !== "pickup" ? "Product subtotal — delivery not included" : "Total"}</span><span className="text-xl font-bold text-primary">{money(total)}</span></div>
+          <ul className="mt-4 space-y-3">{items.map((i) => {
+            const hasUnitAdj = unitCommercialAdjustment(i.price, i.base_price) > 0 && i.base_price !== undefined;
+            return <li key={cartIdentity(i)} className="flex items-center gap-3 text-sm"><img src={productImage(i.image)} alt="" width={48} height={48} className="size-12 rounded bg-surface object-contain object-center p-1" /><span className="flex-1">{i.quantity} × {i.name}{selectionLabel(i) && <span className="block text-xs text-muted-foreground">{selectionLabel(i)}</span>}{hasUnitAdj && <span className="block text-xs text-muted-foreground">Base unit: {money(i.base_price!)} · Full unit: {money(i.price)}</span>}</span><span className="font-semibold">{money(i.price * i.quantity)}</span></li>;
+          })}</ul>
+          {summary.hasAdjustment && (
+            <div className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
+              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Merchandise base subtotal</span><span className="font-semibold">{money(summary.baseSubtotal)}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Included commercial price adjustment</span><span className="font-semibold">{money(summary.adjustment)}</span></div>
+            </div>
+          )}
+          <div className="mt-3 flex justify-between border-t border-border pt-3"><span className="font-bold">{delivery !== "pickup" ? "Merchandise grand total — delivery not included" : "Grand total"}</span><span className="text-xl font-bold text-primary">{money(summary.grandTotal)}</span></div>
+          {summary.hasAdjustment && <p className="mt-2 text-xs text-muted-foreground">Adjustment is already included in the common selling price — same grand total across Card, PayPal, and Zelle (not a tax or payment-method surcharge).</p>}
           {delivery !== "pickup" && <p className="mt-3 text-xs text-muted-foreground">Not a payable quote. Delivery depends on destination, package weight and dimensions. Shipping and import duties/taxes are excluded from this product subtotal. We will confirm the final price, eligibility and who pays duties before requesting payment.</p>}
           <label className="mt-4 grid gap-1 text-xs font-semibold">Preferred currency<select className="field" value={preferredCurrency} onChange={e => setPreferredCurrency(e.target.value)}>{fiatCurrencies.map(c => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}</select></label><p className="mt-2 text-xs text-muted-foreground">{currencyNotice}</p>
           {delivery === "pickup" && <p className="mt-3 text-sm font-semibold">{paymentLabels[payment]} · Final merchandise/pickup amount: {money(total)} USD</p>}

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { toast } from "sonner";
 import { cartIdentity } from "./variants";
 
-export type CartItem = { id: string; name: string; price: number; image: string; quantity: number; stock: number; variant_id?: string | null; color_snapshot?: string | null; storage_snapshot?: string | null };
+export type CartItem = { id: string; name: string; price: number; base_price?: number; image: string; quantity: number; stock: number; variant_id?: string | null; color_snapshot?: string | null; storage_snapshot?: string | null };
 type CartCtx = {
   items: CartItem[];
   count: number;
@@ -29,7 +29,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CartCtx>(() => ({
     items,
     count: items.reduce((n, i) => n + i.quantity, 0),
-    total: items.reduce((n, i) => n + i.quantity * i.price, 0),
+    total: items.reduce((n, i) => n + Math.round(i.price * 100) * i.quantity, 0) / 100,
     add: (item, qty = 1) => {
       if (item.stock <= 0) { toast.error("Product is out of stock"); return; }
       setItems((prev) => {

@@ -159,18 +159,20 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
   return items.map((item) => {
     const p = pMap.get(item.id);
     if (!p || !p.active || p.archived_at) {
-      return { id: item.id, variant_id: item.variant_id ?? null, available: false, price: null as number | null, stock: 0, image: null as string | null, color_snapshot: null as string | null, storage_snapshot: null as string | null };
+      return { id: item.id, variant_id: item.variant_id ?? null, available: false, price: null as number | null, base_price: null as number | null, stock: 0, image: null as string | null, color_snapshot: null as string | null, storage_snapshot: null as string | null };
     }
     if (hasVariants(p)) {
       const v = item.variant_id ? vMap.get(item.variant_id) : undefined;
       if (!v || v.product_id !== p.id || !v.active) {
-        return { id: item.id, variant_id: item.variant_id ?? null, available: false, price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
+        return { id: item.id, variant_id: item.variant_id ?? null, available: false, price: null as number | null, base_price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
       }
+      const basePrice = effectiveVariantPrice(p.price, v);
       return {
         id: p.id,
         variant_id: v.id,
         available: v.stock > 0,
-        price: commonRetailPrice(effectiveVariantPrice(p.price, v), pricing),
+        price: commonRetailPrice(basePrice, pricing),
+        base_price: basePrice,
         stock: v.stock,
         image: v.image || p.image,
         color_snapshot: v.color_name,
@@ -178,13 +180,15 @@ export async function revalidateCartItemsCore(items: { id: string; variant_id?: 
       };
     }
     if (item.variant_id) {
-      return { id: p.id, variant_id: item.variant_id, available: false, price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
+      return { id: p.id, variant_id: item.variant_id, available: false, price: null as number | null, base_price: null as number | null, stock: 0, image: p.image, color_snapshot: null as string | null, storage_snapshot: null as string | null };
     }
+    const basePrice = Number(p.price);
     return {
       id: p.id,
       variant_id: null,
       available: p.stock > 0,
-      price: commonRetailPrice(Number(p.price), pricing),
+      price: commonRetailPrice(basePrice, pricing),
+      base_price: basePrice,
       stock: p.stock,
       image: p.image,
       color_snapshot: null,
