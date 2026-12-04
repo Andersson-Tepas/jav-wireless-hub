@@ -8,7 +8,7 @@
 - [x] Order history with previous status and admin; cancel/archive instead of delete
 - [x] International product quotes: secure request, admin review, final quote emails, private fee estimator and isolated tests
 - [ ] Real Zelle email (waiting on user — editable in Panel → Settings)
-- [ ] Sending status emails (needs a sender email domain)
+- [x] Automatic transactional customer order status emails with WhatsApp contact button, dedup, and admin manual retry (preview only; optional additive schema in `review/0023_order_status_notifications.sql`)
 - [ ] Real card/PayPal charges (needs a payment provider)
 - [ ] International quote online payment and customer acceptance link (intentionally unavailable pending a separate verified integration)
 

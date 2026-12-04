@@ -105,9 +105,14 @@ export const adminListOrders = handle(async ({ request }: Ctx) => {
 export const adminUpdateOrderStatus = handle(async ({ request, params }: Ctx) => {
   const { supabase } = await requireAdmin(request);
   const b = orderStatusInput.parse(await readJson(request));
-  const row = must(await supabase.from("orders").update(b as never).eq("id", params["id"]!).select().maybeSingle());
-  if (!row) throw new ApiError(404, "Order no encontrado");
-  return ok(row);
+  const { updateAdminOrderCore } = await import("./order-status-notifications.server");
+  try {
+    const result = await updateAdminOrderCore({ supabase, orderId: params["id"]!, patch: b });
+    return ok({ ...result.order, notification: result.notification });
+  } catch (e) {
+    if (e instanceof Error && e.message === "Order not found") throw new ApiError(404, "Order not found");
+    throw e;
+  }
 });
 export const adminListPayments = handle(async ({ request }: Ctx) => {
   const { supabase } = await requireAdmin(request);

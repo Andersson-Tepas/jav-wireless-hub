@@ -1,29 +1,87 @@
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { retryOrderNotification, updateAdminOrder } from "@/lib/admin.functions";
+import type { orderStatusInput } from "@/lib/admin.schemas";
+import { isRetryableNotificationStatus, notificationStatusLabel } from "@/lib/order-status-notifications";
 import { selectionLabel } from "@/lib/variants";
 import { money } from "@/lib/cart";
 import { allStatusesFor, deliveryLabels, paymentLabels, statusLabels } from "@/lib/site-data";
 import { fmt, paymentStatusLabels, useAdminOrders, useAdminRequests, useInvalidate } from "./shared";
 import { PaymentFeeEstimator, useInternationalQuoteSettings } from "./payment-fee-estimator";
+import type { z } from "zod";
 
-type OrderPatch = { status?: string; payment_status?: string; tracking_number?: string | null; carrier?: string | null; archived?: boolean };
+type OrderPatch = z.input<typeof orderStatusInput>;
+type NotificationOutcome = { notificationId: string | null; status: string; reason?: string; error?: string } | null;
 
-function useUpdateOrder() {
+function toastNotificationOutcome(n: NotificationOutcome, onError?: (id: string, err: string) => void) {
+  if (!n) return;
+  if (n.status === "accepted") toast.info("Customer status email accepted by provider");
+  else if (n.status === "suppressed") toast.info("Customer email suppressed (recipient unsubscribed or bounced)");
+  else if (n.status === "skipped") toast.info(n.reason ?? "Customer email skipped for this update");
+  else if (n.status === "failed") {
+    if (n.notificationId && n.error) onError?.(n.notificationId, n.error);
+    toast.warning(`Order saved, but customer email failed${n.error ? `: ${n.error}` : ""}. Use Retry email to send again.`);
+  }
+}
+
+function useUpdateOrder(onNotificationError?: (id: string, err: string) => void) {
   const invalidate = useInvalidate();
+  const runUpdate = useServerFn(updateAdminOrder);
   return async (id: string, patch: OrderPatch, msg = "Order updated") => {
-    const { error } = await supabase.from("orders").update(patch).eq("id", id);
-    if (error) { toast.error("Could not update"); return; }
-    toast.success(msg); invalidate("admin-orders");
+    try {
+      const res = await runUpdate({ data: { orderId: id, patch } });
+      toast.success(msg);
+      toastNotificationOutcome(res.notification, onNotificationError);
+      invalidate("admin-orders", "admin-notifications");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update order");
+    }
   };
+}
+
+function useRetryNotification() {
+  const invalidate = useInvalidate();
+  const runRetry = useServerFn(retryOrderNotification);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const recordError = (id: string, err: string) => setErrors((prev) => ({ ...prev, [id]: err }));
+
+  const retry = async (notificationId: string) => {
+    setRetryingId(notificationId);
+    try {
+      const res = await runRetry({ data: { notificationId } });
+      if (res.status === "accepted") {
+        setErrors((prev) => { const next = { ...prev }; delete next[notificationId]; return next; });
+        toast.success("Customer status email accepted by provider");
+      } else if (res.status === "failed") {
+        if (res.error) recordError(notificationId, res.error);
+        toast.error(`Email retry failed${res.error ? `: ${res.error}` : ""}`);
+      } else {
+        toast.info(res.reason ?? notificationStatusLabel(res.status));
+      }
+      invalidate("admin-orders", "admin-notifications");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not retry email";
+      recordError(notificationId, msg);
+      toast.error(msg);
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  return { retry, retryingId, errors, recordError };
 }
 
 export function Orders() {
   const { data = [] } = useAdminOrders();
-  const update = useUpdateOrder();
+  const { retry, retryingId, errors: notifErrors, recordError } = useRetryNotification();
+  const update = useUpdateOrder(recordError);
   const { data: feeSettings } = useInternationalQuoteSettings();
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState("");
@@ -58,7 +116,7 @@ export function Orders() {
             </div>
             <div className="space-y-2">
               <label className="grid gap-1 text-xs font-semibold">Status
-                <select className="field" value={o.status} onChange={(e) => update(o.id, { status: e.target.value })}>{allStatusesFor(o.delivery_method).map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}</select>
+                <select className="field" value={o.status} onChange={(e) => update(o.id, { status: e.target.value as OrderPatch["status"] })}>{allStatusesFor(o.delivery_method).map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}</select>
               </label>
               {o.delivery_method === "shipping" && <TrackingInput o={o} onSave={(carrier, tracking_number) => update(o.id, { carrier, tracking_number })} />}
               <div className="flex flex-wrap gap-2">
@@ -70,11 +128,36 @@ export function Orders() {
           {open === o.id && feeSettings && (o.payment_method === "card" || o.payment_method === "paypal") && <div className="mt-4"><PaymentFeeEstimator compact settings={feeSettings} total={Number(o.total)} paymentCountry="" processor={o.payment_method === "card" ? "stripe" : "paypal"} /></div>}
           {open === o.id && <p className="mt-3 text-xs text-muted-foreground">Actual provider fee: {o.provider_actual_fee === null ? "Unavailable — not settled or not supplied by provider" : `${money(Number(o.provider_actual_fee))} ${o.provider_fee_currency ?? ""}`} · Actual net: {o.provider_actual_fee !== null && o.provider_fee_currency === "USD" ? money(Number(o.total) - Number(o.provider_actual_fee)) : "Unavailable"}</p>}
           {open === o.id && (
-            <ol className="mt-4 space-y-1 border-t border-border pt-3 text-sm">
-              {[...o.order_status_history].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((h, i) => (
-                <li key={i} className="flex flex-wrap justify-between gap-2"><span>{h.previous_status ? `${statusLabels[h.previous_status] ?? h.previous_status} → ` : ""}<strong>{statusLabels[h.status] ?? h.status}</strong></span><span className="text-muted-foreground">{h.changed_by_email ?? "System / customer"} · {fmt(h.created_at)}</span></li>
-              ))}
-            </ol>
+            <div className="mt-4 space-y-4 border-t border-border pt-3 text-sm">
+              <ol className="space-y-1">
+                {[...o.order_status_history].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((h, i) => (
+                  <li key={h.id ?? i} className="flex flex-wrap justify-between gap-2"><span>{h.previous_status ? `${statusLabels[h.previous_status] ?? h.previous_status} → ` : ""}<strong>{statusLabels[h.status] ?? h.status}</strong></span><span className="text-muted-foreground">{h.changed_by_email ?? "System / customer"} · {fmt(h.created_at)}</span></li>
+                ))}
+              </ol>
+              <div className="border-t border-border pt-3">
+                <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Email notifications (manual retry only)</p>
+                {o.notifications?.length ? (
+                  <ul className="space-y-2">
+                    {[...o.notifications].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((n) => (
+                      <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-foreground">{notificationStatusLabel(n.status)}</span>
+                          <span className="text-muted-foreground"> · {n.recipient} · {fmt(n.created_at)}</span>
+                          {notifErrors[n.id] && <p className="mt-0.5 text-destructive">Last error: {notifErrors[n.id]}</p>}
+                        </div>
+                        {n.channel === "email" && isRetryableNotificationStatus(n.status) && (
+                          <Button size="sm" variant="outline" disabled={retryingId === n.id} onClick={() => retry(n.id)}>
+                            {retryingId === n.id ? "Retrying…" : "Retry email"}
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No status emails recorded for this order yet.</p>
+                )}
+              </div>
+            </div>
           )}
         </div>
       ))}
@@ -92,6 +175,7 @@ export function Payments() {
   const { data: orders = [] } = useAdminOrders();
   const { data: reqs = [] } = useAdminRequests();
   const invalidate = useInvalidate();
+  const runUpdateOrder = useServerFn(updateAdminOrder);
   const [filter, setFilter] = useState("pending");
   const rows = useMemo(() => [
     ...orders.map((o) => ({ kind: "order" as const, id: o.id, code: `#${o.order_number}`, customer: o.customer_name, method: o.payment_method, reference: o.payment_reference, status: o.payment_status, total: Number(o.total), created_at: o.created_at })),
@@ -100,9 +184,26 @@ export function Payments() {
   const list = rows.filter((r) => !filter || r.status === filter);
 
   async function setStatus(r: (typeof rows)[number], payment_status: string) {
-    const { error } = r.kind === "order"
-      ? await supabase.from("orders").update({ payment_status, ...(payment_status === "confirmed" ? { status: "payment_confirmed" } : {}) }).eq("id", r.id)
-      : await supabase.from("service_requests").update({ payment_status, updated_at: new Date().toISOString() }).eq("id", r.id);
+    if (r.kind === "order") {
+      try {
+        const res = await runUpdateOrder({
+          data: {
+            orderId: r.id,
+            patch: {
+              payment_status: payment_status as OrderPatch["payment_status"],
+              ...(payment_status === "confirmed" ? { status: "payment_confirmed" as const } : {}),
+            },
+          },
+        });
+        toast.success(`Payment ${paymentStatusLabels[payment_status]?.toLowerCase()}`);
+        toastNotificationOutcome(res.notification);
+        invalidate("admin-orders", "admin-requests", "admin-notifications");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Could not update");
+      }
+      return;
+    }
+    const { error } = await supabase.from("service_requests").update({ payment_status, updated_at: new Date().toISOString() }).eq("id", r.id);
     if (error) { toast.error("Could not update"); return; }
     toast.success(`Payment ${paymentStatusLabels[payment_status]?.toLowerCase()}`); invalidate("admin-orders", "admin-requests");
   }
@@ -189,6 +290,7 @@ export function Customers() {
 export function Tracking() {
   const { data: orders = [] } = useAdminOrders();
   const { data: notes = [] } = useQuery({ queryKey: ["admin-notifications"], queryFn: async () => (await supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(100)).data ?? [] });
+  const { retry, retryingId, errors: notifErrors } = useRetryNotification();
   const active = orders.filter((o) => !o.archived && !["delivered", "picked_up", "cancelled"].includes(o.status));
   return (
     <div className="space-y-8">
@@ -202,8 +304,21 @@ export function Tracking() {
       </div>
       <div>
         <h2 className="mb-2 font-bold text-primary">Customer notifications</h2>
-        <p className="mb-3 text-sm text-muted-foreground">They are created automatically after each status change and queued for email, SMS, or WhatsApp.</p>
-        <div className="space-y-2">{notes.map((n) => <div key={n.id} className="card-soft flex flex-wrap justify-between gap-2 p-3 text-sm"><span>{n.message}</span><span className="text-muted-foreground">{n.recipient} · {n.status === "sent" ? "Sent" : "Pending"} · {fmt(n.created_at)}</span></div>)}{!notes.length && <p className="text-muted-foreground">No notifications.</p>}</div>
+        <p className="mb-3 text-sm text-muted-foreground">Transactional emails dispatch immediately after committed status changes. There is no automatic background retry worker—use Retry email for queued or failed rows.</p>
+        <div className="space-y-2">{notes.map((n) => (
+          <div key={n.id} className="card-soft flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+            <div className="min-w-0">
+              <p>{n.message}</p>
+              <p className="text-xs text-muted-foreground">{n.recipient} · <strong>{notificationStatusLabel(n.status)}</strong> · {fmt(n.created_at)}</p>
+              {notifErrors[n.id] && <p className="text-xs text-destructive">Last error: {notifErrors[n.id]}</p>}
+            </div>
+            {n.channel === "email" && isRetryableNotificationStatus(n.status) && (
+              <Button size="sm" variant="outline" disabled={retryingId === n.id} onClick={() => retry(n.id)}>
+                {retryingId === n.id ? "Retrying…" : "Retry email"}
+              </Button>
+            )}
+          </div>
+        ))}{!notes.length && <p className="text-muted-foreground">No notifications.</p>}</div>
       </div>
     </div>
   );

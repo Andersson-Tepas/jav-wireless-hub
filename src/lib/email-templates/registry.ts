@@ -2,6 +2,7 @@ import { template as verifiedOrderPayment } from './verified-order-payment'
 import { template as formSubmission } from './form-submission'
 import { template as internationalQuoteConfirmation } from './international-quote-confirmation'
 import { template as internationalQuoteReady } from './international-quote-ready'
+import { template as orderStatusUpdate } from './order-status-update'
 import type { ComponentType } from 'react'
 
 export interface TemplateEntry {
@@ -26,4 +27,5 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'verified-order-payment': verifiedOrderPayment,
   'international-quote-confirmation': internationalQuoteConfirmation,
   'international-quote-ready': internationalQuoteReady,
+  'order-status-update': orderStatusUpdate,
 }
