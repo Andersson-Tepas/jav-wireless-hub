@@ -34,17 +34,17 @@ function Brand({ light }: { light?: boolean }) {
     <Link
       to="/"
       onClick={onClick}
-      className="flex shrink-0 items-center gap-2"
+      className="flex min-w-0 shrink items-center gap-1.5 sm:shrink-0 sm:gap-2"
       aria-label="JAV Wireless, home"
     >
       <img
         src={light ? "/jav-logo-footer.png" : "/jav-logo.png"}
         alt="JAV Wireless"
-        className="h-14 w-14 shrink-0 object-contain"
+        className="h-10 w-10 shrink-0 object-contain sm:h-14 sm:w-14"
       />
 
       <span
-        className={`font-display text-xl font-bold ${
+        className={`truncate font-display text-base font-bold sm:text-xl ${
           light ? "text-primary-foreground" : "text-primary"
         }`}
       >
@@ -59,10 +59,10 @@ function CartLink({ onClick }: { onClick?: () => void }) {
 
   return (
     <Link
-      to="/carrito"
+      to="/checkout"
       onClick={onClick}
-      className="relative inline-flex h-10 items-center gap-2 rounded-md border border-border px-3 text-sm font-semibold text-foreground hover:border-primary hover:text-primary"
-      aria-label={`Cart (${count})`}
+      className="relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-border px-2 text-sm font-semibold text-foreground hover:border-primary hover:text-primary sm:gap-2 sm:px-3"
+      aria-label={`Checkout (${count})`}
     >
       <ShoppingCart className="size-4" />
 
@@ -116,7 +116,7 @@ export function SiteHeader() {
         </div>
       </div>
 
-      <div className="container-page flex h-16 items-center gap-3">
+      <div className="container-page flex h-16 items-center gap-2 sm:gap-3">
         <Brand />
 
         <nav
@@ -135,7 +135,7 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2 xl:ml-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 xl:ml-2">
           <CartLink />
 
           <AccountMenu />
@@ -212,7 +212,7 @@ export function SiteFooter() {
             </li>
 
             <li>
-              <Link to="/carrito">Cart</Link>
+              <Link to="/checkout">Cart &amp; checkout</Link>
             </li>
 
             <li>

@@ -18,7 +18,7 @@ type CartCtx = {
 const Ctx = createContext<CartCtx | null>(null);
 const KEY = "jav-cart-v1";
 
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({ children, onGoToCheckout }: { children: ReactNode; onGoToCheckout?: () => void }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -38,13 +38,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (found) return prev.map((i) => cartIdentity(i) === cartIdentity(item) ? { ...item, quantity: Math.min(item.stock, i.quantity + qty) } : i);
         return [...prev, { ...item, quantity: Math.min(item.stock, qty) }];
       });
-      toast.success(`${item.name} added to cart`);
+      toast.success(`${item.name} added to cart`, onGoToCheckout ? { action: { label: "Checkout", onClick: onGoToCheckout } } : undefined);
     },
     setQty: (id, qty) => setItems((prev) => prev.map((i) => cartIdentity(i) === id ? { ...i, quantity: Math.max(1, Math.min(i.stock, qty)) } : i)),
     remove: (id) => setItems((prev) => prev.filter((i) => cartIdentity(i) !== id)),
     syncItems: (updater) => setItems((prev) => updater(prev)),
     clear: () => setItems([]),
-  }), [items]);
+  }), [items, onGoToCheckout]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

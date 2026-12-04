@@ -129,7 +129,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CartProvider>
+      <CartProvider onGoToCheckout={() => void router.navigate({ to: "/checkout" })}>
         <SiteHeader />
         <main><Outlet /></main>
         <SiteFooter />
