@@ -40,6 +40,11 @@ export const getBestSellerProductId = createServerFn({ method: "GET" })
     (await import("./commerce.server")).getBestSellerProductIdCore()
   );
 
+export const getPublicDomesticProcessorRates = createServerFn({ method: "GET" })
+  .handler(async () =>
+    (await import("./commerce.server")).getPublicDomesticProcessorRatesCore()
+  );
+
 /** Utility Payments bill photo: validated, stored in a private bucket; only a signed link is kept on the request. */
 export const uploadBillImage = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => (z.object({ contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), base64: z.string().min(10).max(7_000_000) })).parse(d))

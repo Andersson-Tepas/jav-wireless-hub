@@ -1,4 +1,11 @@
 export type ProcessorRate = { percent: number; fixed: number };
+export type DomesticProcessorRates = { stripe: ProcessorRate; paypal: ProcessorRate };
+
+export const DEFAULT_DOMESTIC_PROCESSOR_RATES: DomesticProcessorRates = {
+  stripe: { percent: 0.029, fixed: 0.3 },
+  paypal: { percent: 0.0349, fixed: 0.49 },
+};
+
 export type InternationalFeeSettings = {
   stripe_domestic_rate: number;
   stripe_domestic_fixed: number;
@@ -37,4 +44,36 @@ export function feeRate(settings: InternationalFeeSettings, processor: "stripe" 
   return processor === "stripe"
     ? { percent: international ? settings.stripe_international_rate : settings.stripe_domestic_rate, fixed: international ? settings.stripe_international_fixed : settings.stripe_domestic_fixed }
     : { percent: international ? settings.paypal_international_rate : settings.paypal_domestic_rate, fixed: international ? settings.paypal_international_fixed : settings.paypal_domestic_fixed };
+}
+
+const validRate = (percent: unknown, fixed: unknown): ProcessorRate | null => {
+  const p = Number(percent);
+  const f = Number(fixed);
+  return Number.isFinite(p) && Number.isFinite(f) && p >= 0 && p < 1 && f >= 0 ? { percent: p, fixed: f } : null;
+};
+
+export function parsePublicDomesticRates(raw: unknown): DomesticProcessorRates {
+  if (!raw || typeof raw !== "object") return DEFAULT_DOMESTIC_PROCESSOR_RATES;
+  const r = raw as Record<string, unknown>;
+  const stripe = validRate(r["stripe_rate"], r["stripe_fixed"]);
+  const paypal = validRate(r["paypal_rate"], r["paypal_fixed"]);
+  return {
+    stripe: stripe ?? DEFAULT_DOMESTIC_PROCESSOR_RATES.stripe,
+    paypal: paypal ?? DEFAULT_DOMESTIC_PROCESSOR_RATES.paypal,
+  };
+}
+
+export type CheckoutProcessingEstimate =
+  | { estimated: true; fee: number; rate: ProcessorRate }
+  | { estimated: false; fee: null; rate: null };
+
+export function estimateCheckoutProcessingCost(
+  subtotal: number,
+  paymentMethod: string,
+  rates: DomesticProcessorRates = DEFAULT_DOMESTIC_PROCESSOR_RATES,
+): CheckoutProcessingEstimate {
+  if (!Number.isFinite(subtotal) || subtotal <= 0) return { estimated: false, fee: null, rate: null };
+  if (paymentMethod === "card") return { estimated: true, fee: estimateProcessorFee(subtotal, rates.stripe), rate: rates.stripe };
+  if (paymentMethod === "paypal") return { estimated: true, fee: estimateProcessorFee(subtotal, rates.paypal), rate: rates.paypal };
+  return { estimated: false, fee: null, rate: null };
 }

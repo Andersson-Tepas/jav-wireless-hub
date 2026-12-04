@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ProductCard, ProductDialog } from "@/components/product-catalog";
+import { CheckoutProcessingInfo } from "@/components/checkout-processing-info";
 import { CartProvider } from "@/lib/cart";
 import { originalUnitPrice, summarizeCartPricing } from "@/lib/commercial-pricing";
+import { DEFAULT_DOMESTIC_PROCESSOR_RATES, estimateCheckoutProcessingCost, parsePublicDomesticRates } from "@/lib/payment-fees";
 import type { Product } from "@/lib/catalog";
 import { summarizeProductPricing } from "@/lib/variants";
 
@@ -78,5 +80,55 @@ describe("original domestic merchandise pricing", () => {
     expect(screen.getAllByText("$630.00").length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/\$653\.29/)).toBeNull();
     expect(screen.queryByText(/commercial adjustment|processor fee|Base merchandise|Full unit/i)).toBeNull();
+  });
+});
+
+describe("checkout processing cost information", () => {
+  it("computes $18.57 for Stripe and $22.48 for PayPal on a $630 subtotal without altering Grand total", () => {
+    const summary = summarizeCartPricing([{ price: 630, quantity: 1 }]);
+    expect(summary.grandTotal).toBe(630);
+    expect(estimateCheckoutProcessingCost(summary.merchandiseSubtotal, "card", DEFAULT_DOMESTIC_PROCESSOR_RATES)).toEqual({
+      estimated: true,
+      fee: 18.57,
+      rate: DEFAULT_DOMESTIC_PROCESSOR_RATES.stripe,
+    });
+    expect(estimateCheckoutProcessingCost(summary.merchandiseSubtotal, "paypal", DEFAULT_DOMESTIC_PROCESSOR_RATES)).toEqual({
+      estimated: true,
+      fee: 22.48,
+      rate: DEFAULT_DOMESTIC_PROCESSOR_RATES.paypal,
+    });
+  });
+
+  it("recalculates dynamically when quantity changes while keeping Grand total strictly at merchandise subtotal", () => {
+    const summary = summarizeCartPricing([{ price: 630, quantity: 2 }]);
+    expect(summary).toEqual({ merchandiseSubtotal: 1260, grandTotal: 1260 });
+    expect(estimateCheckoutProcessingCost(summary.merchandiseSubtotal, "card").fee).toBe(36.84);
+    expect(estimateCheckoutProcessingCost(summary.merchandiseSubtotal, "paypal").fee).toBe(44.46);
+  });
+
+  it("marks Zelle as bank-dependent and not estimated", () => {
+    expect(estimateCheckoutProcessingCost(630, "zelle")).toEqual({ estimated: false, fee: null, rate: null });
+    const { rerender } = render(<CheckoutProcessingInfo subtotal={630} paymentMethod="card" />);
+    expect(screen.getByText("Debit/credit card")).toBeTruthy();
+    expect(screen.getByText("Estimated processing cost (paid by JAV Wireless)")).toBeTruthy();
+    expect(screen.getByText("$18.57")).toBeTruthy();
+    expect(screen.getByText("No additional charge to you.")).toBeTruthy();
+
+    rerender(<CheckoutProcessingInfo subtotal={630} paymentMethod="paypal" />);
+    expect(screen.getByText("PayPal")).toBeTruthy();
+    expect(screen.getByText("$22.48")).toBeTruthy();
+    expect(screen.getByText("No additional charge to you.")).toBeTruthy();
+
+    rerender(<CheckoutProcessingInfo subtotal={630} paymentMethod="zelle" />);
+    expect(screen.getByText("Zelle")).toBeTruthy();
+    expect(screen.getByText("Not estimated (depends on bank)")).toBeTruthy();
+    expect(screen.getByText("No additional charge to you.")).toBeTruthy();
+  });
+
+  it("parses only non-sensitive domestic standard rates and falls back safely on invalid input", () => {
+    expect(parsePublicDomesticRates({ stripe_rate: 0.029, stripe_fixed: 0.3, paypal_rate: 0.0349, paypal_fixed: 0.49, admin_secret: "ignored" })).toEqual(
+      DEFAULT_DOMESTIC_PROCESSOR_RATES,
+    );
+    expect(parsePublicDomesticRates(null)).toEqual(DEFAULT_DOMESTIC_PROCESSOR_RATES);
   });
 });

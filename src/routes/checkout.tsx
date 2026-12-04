@@ -8,8 +8,10 @@ import { useEffect, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PageIntro } from "@/components/site-shell";
 import { PaymentPicker } from "@/components/payment-picker";
-import { createOrder, revalidateCartItems } from "@/lib/commerce.functions";
+import { CheckoutProcessingInfo } from "@/components/checkout-processing-info";
+import { createOrder, getPublicDomesticProcessorRates, revalidateCartItems } from "@/lib/commerce.functions";
 import { originalUnitPrice, summarizeCartPricing } from "@/lib/commercial-pricing";
+import { DEFAULT_DOMESTIC_PROCESSOR_RATES, type DomesticProcessorRates } from "@/lib/payment-fees";
 import { submitInternationalQuote } from "@/lib/international-quote.functions";
 import { cartIdentity, selectionLabel } from "@/lib/variants";
 import { money, useCart, type CartItem } from "@/lib/cart";
@@ -29,12 +31,14 @@ function CheckoutPage() {
   const { items, total, clear, syncItems } = useCart();
   const submit = useServerFn(createOrder);
   const checkPrices = useServerFn(revalidateCartItems);
+  const loadDomesticRates = useServerFn(getPublicDomesticProcessorRates);
   const submitQuote = useServerFn(submitInternationalQuote);
   const [form, setForm] = useState({ customer_name: "", email: "", phone: "", address: "", notes: "" });
   const [delivery, setDelivery] = useState<"pickup" | "shipping" | "international">("pickup");
   const [international, setInternational] = useState(emptyInternational);
   const [quoteDone, setQuoteDone] = useState<{ reference: string; email: string; confirmationSent: boolean } | null>(null);
   const [payment, setPayment] = useState("card");
+  const [domesticRates, setDomesticRates] = useState<DomesticProcessorRates>(DEFAULT_DOMESTIC_PROCESSOR_RATES);
   const [preferredCurrency, setPreferredCurrency] = useState("USD");
   const [packageDetails, setPackageDetails] = useState({ weight: "", weight_unit: "lb", length: "", width: "", height: "", dimension_unit: "in" });
   const [reference, setReference] = useState("");
@@ -45,6 +49,15 @@ function CheckoutPage() {
   const [done, setDone] = useState<Done | null>(null);
 
   useEffect(() => { let cancelled = false; void supabase.auth.getSession().then(({ data }) => { if (!cancelled && data.session?.user) setPreferredCurrency(preferencesFromMetadata(data.session.user.user_metadata).currency); }); return () => { cancelled = true; }; }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadDomesticRates()
+      .then((rates) => { if (!cancelled) setDomesticRates(rates); })
+      .catch(() => { /* keep standard U.S. domestic rates fallback */ });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function refreshCartPricing(): Promise<{ changed: boolean; unavailable: boolean; freshTotal: number }> {
     const fresh = await checkPrices({
@@ -213,6 +226,7 @@ function CheckoutPage() {
           <h2 className="font-display text-xl font-bold text-primary">Your order</h2>
           <ul className="mt-4 space-y-3">{items.map((i) => <li key={cartIdentity(i)} className="flex items-center gap-3 text-sm"><img src={productImage(i.image)} alt="" width={48} height={48} className="size-12 rounded bg-surface object-contain object-center p-1" /><span className="flex-1">{i.quantity} × {i.name}{selectionLabel(i) && <span className="block text-xs text-muted-foreground">{selectionLabel(i)}</span>}</span><span className="font-semibold">{money(originalUnitPrice(i) * i.quantity)}</span></li>)}</ul>
           <div className="mt-4 flex justify-between gap-3 border-t border-border pt-3 text-sm"><span className="text-muted-foreground">Merchandise subtotal</span><span className="font-semibold">{money(summary.merchandiseSubtotal)}</span></div>
+          {delivery === "pickup" && <CheckoutProcessingInfo subtotal={summary.merchandiseSubtotal} paymentMethod={payment} rates={domesticRates} />}
           <div className="mt-3 flex justify-between border-t border-border pt-3"><span className="font-bold">{delivery !== "pickup" ? "Merchandise grand total — delivery not included" : "Grand total"}</span><span className="text-xl font-bold text-primary">{money(summary.grandTotal)}</span></div>
           {delivery !== "pickup" && <p className="mt-3 text-xs text-muted-foreground">Not a payable quote. Delivery depends on destination, package weight and dimensions. Shipping and import duties/taxes are excluded from this product subtotal. We will confirm the final price, eligibility and who pays duties before requesting payment.</p>}
           <label className="mt-4 grid gap-1 text-xs font-semibold">Preferred currency<select className="field" value={preferredCurrency} onChange={e => setPreferredCurrency(e.target.value)}>{fiatCurrencies.map(c => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}</select></label><p className="mt-2 text-xs text-muted-foreground">{currencyNotice}</p>

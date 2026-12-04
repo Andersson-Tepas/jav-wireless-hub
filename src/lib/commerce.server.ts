@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_DOMESTIC_PROCESSOR_RATES, parsePublicDomesticRates } from "./payment-fees";
 import { effectiveVariantPrice, hasVariants, selectionLabel } from "./variants";
 const atomicOrderResult = z.object({
   order: z.object({ id: z.string(), order_number: z.string(), email: z.string(), total: z.coerce.number(), status: z.string(), payment_status: z.string() }),
@@ -463,5 +464,15 @@ export async function getBestSellerProductIdCore() {
   } catch (error) {
     console.error("Could not calculate best seller", error);
     return { product_id: null, quantity: 0 };
+  }
+}
+
+export async function getPublicDomesticProcessorRatesCore() {
+  try {
+    const { data, error } = await supabaseAdmin.rpc("public_commercial_pricing");
+    if (error || !data) return DEFAULT_DOMESTIC_PROCESSOR_RATES;
+    return parsePublicDomesticRates(data);
+  } catch {
+    return DEFAULT_DOMESTIC_PROCESSOR_RATES;
   }
 }

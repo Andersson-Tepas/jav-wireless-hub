@@ -98,6 +98,7 @@ function CartPage() {
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Merchandise subtotal</span><span className="font-semibold">{money(summary.merchandiseSubtotal)}</span></div>
               </div>
               <div className="mt-3 flex justify-between border-t border-border pt-3"><span className="font-bold">Grand total</span><span className="text-xl font-bold text-primary">{money(summary.grandTotal)}</span></div>
+              <p className="mt-3 text-xs text-muted-foreground">Available payment methods and processing information are shown at checkout. No additional merchant processing charge is added.</p>
               <Link to="/checkout" className={`${buttonVariants({ variant: "accent" })} mt-6 w-full`}>Proceed to checkout</Link>
               <Link to="/productos" className={`${buttonVariants({ variant: "outline" })} mt-2 w-full`}>Continue shopping</Link>
             </aside>
